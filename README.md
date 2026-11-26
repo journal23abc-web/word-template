@@ -109,6 +109,11 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
+**v12.2:**
+- Judul artikel VOICE dirapikan seperti template: gaya Normal (tidak lagi ikut muncul sebagai heading di Navigation), di tengah, Cambria 14 bold, spasi 6 pt sebelum dan sesudah. Spasi 6 pt di atas judul itulah yang memberi jarak antara garis ungu dan teks judul; tanpa itu garisnya menempel ke judul.
+- Perbaikan pesan Word *"A table in this document has become corrupted"*: pembersihan jarak antarsel tabel lewat OOXML (v12.1) dihapus karena mengganti tabel secara utuh. Margin sel tetap dirapikan lewat pengaturan biasa.
+- Baris kosong di antara dua tabel tidak pernah dihapus semua (satu disisakan), supaya kedua tabel tidak menyatu.
+
 **v12.1 (perbaikan Rapikan VOICE, hasil uji di Word):**
 - Template VOICE yang sudah tersimpan dari versi lama kini **otomatis diperbarui** ke format terbaru. Sebelumnya nilai lama (judul bagian 6/6 pt, referensi hanging 0,83 cm, sel tabel rata kiri) tetap dipakai sehingga Rapikan tampak tidak mengubah apa-apa. Batas kata yang Anda atur tetap.
 - **Baris kosong** di dalam bagian dibuang (paragraf gambar, rumus, objek, dan section break tetap). Sebelum tiap judul bagian disisakan tepat satu baris kosong, kecuali REFERENCES (tanpa baris kosong, spasi 12 pt).
@@ -116,7 +121,6 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 - Tabel:
   - Judul kolom sekarang benar-benar **bold dan di tengah**.
   - Perataan isi diterapkan per sel (sebelumnya yang berubah posisi baris, bukan teksnya).
-  - Jarak antarsel dari tabel salinan web (garis tampak ganda) dibuang.
   - Margin sel kiri/kanan kembali 0,19 cm.
 - Paragraf gambar dibuat di tengah dengan spasi 6/6 pt.
 - Latar ungu abstrak juga diberikan ke sel abstrak, untuk Word yang belum mendukung latar paragraf lewat add-in.

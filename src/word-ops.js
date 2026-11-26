@@ -153,58 +153,6 @@
     return { autofit, headerRows: hRows, cellsAligned };
   }
 
-  /**
-   * Tabel salinan web/HTML sering membawa jarak antarsel (cell spacing) & margin sel 0,75 pt sehingga garis tampak
-   * ganda dan teks menempel ke garis. Office.js tidak punya pengaturan cell spacing, jadi OOXML tabel dibersihkan
-   * lalu tabel diganti di tempat. return tabel baru, atau null bila tidak perlu/gagal (dokumen tidak berubah).
-   */
-  async function cleanTableSpacing(context, tbl) {
-    try {
-      const rg = tbl.getRange("Whole");
-      const ox = rg.getOoxml();
-      const before = tbl.getParagraphBeforeOrNullObject();
-      before.load("isNullObject");
-      // urutan paragraf setelah tabel (untuk mengenali paragraf kosong tambahan dari Word)
-      const chain = async (p0, n) => {
-        const seq = []; let p = p0;
-        for (let k = 0; k < n; k++) {
-          p.load("isNullObject,text,tableNestingLevel");
-          await context.sync();
-          if (p.isNullObject || p.tableNestingLevel) break;
-          seq.push(p);
-          p = p.getNextOrNullObject();
-        }
-        return seq;
-      };
-      const lead = (seq) => { let k = 0; while (k < seq.length && !(seq[k].text || "").trim()) k++; return k; };
-      const old = await chain(tbl.getParagraphAfterOrNullObject(), 4);
-      const x = ox.value || "";
-      if (!/<w:tblCellSpacing\b/.test(x) || before.isNullObject) return null;
-      const tStart = x.indexOf("<w:tbl>"), tEnd = x.lastIndexOf("</w:tbl>");
-      if (tStart < 0 || tEnd < 0 || (x.match(/<w:tbl>/g) || []).length !== 1) return null; // tabel bersarang: lewati
-      let tb = x.slice(tStart, tEnd + 8)
-        .replace(/<w:tblCellSpacing\b[^>]*\/>/g, "")
-        .replace(/(<w:tblPr>[\s\S]*?)<w:tblCellMar>[\s\S]*?<\/w:tblCellMar>/, "$1")
-        .replace(/<w:trPr>\s*<\/w:trPr>|<w:trPr\/>/g, "");
-      const out = x.slice(0, tStart) + tb + x.slice(tEnd + 8);
-      rg.insertOoxml(out, "Replace");
-      await context.sync();
-      const first = before.getNextOrNullObject();
-      first.load("isNullObject,tableNestingLevel");
-      await context.sync();
-      if (first.isNullObject || !first.tableNestingLevel) return null;
-      const nt = first.parentTableOrNullObject;
-      nt.load("isNullObject");
-      await context.sync();
-      if (nt.isNullObject) return null;
-      // Word kadang menambah paragraf kosong setelah tabel yang diganti -> buang kelebihannya
-      const nw = await chain(nt.getParagraphAfterOrNullObject(), 5);
-      const extra = lead(nw) - lead(old);
-      if (extra > 0 && lead(old) < 4) { nw.slice(0, extra).forEach((q) => q.delete()); await context.sync(); }
-      return nt;
-    } catch (e) { console.warn("jarak antarsel tidak dibersihkan", e); return null; }
-  }
-
   /** Muat paragraf tiap sel: t.grid[baris][kolom] = [Paragraph]. Gagal -> t.grid tidak diisi. */
   async function loadTableGrid(context, t) {
     try {
@@ -545,13 +493,12 @@
       n += eqRes.converted;
 
       // tabel di bagian ini — jalan dari paragraf tabel pertama, lompati seluruh paragraf tabel itu
-      let tablesDone = 0, tableErrors = 0, autofitUnsupported = false, spacingCleaned = 0;
+      let tablesDone = 0, tableErrors = 0, autofitUnsupported = false;
       for (let j = range.start + 1; j < range.end; ) {
         if (!infos[j].inTable) { j++; continue; }
         let next = j + 1;
         try {
           let tbl = paras[j].parentTableOrNullObject;
-          if (profile.table.cleanSpacing) { const nt = await cleanTableSpacing(context, tbl); if (nt) { tbl = nt; spacingCleaned++; } }
           const tps = tbl.getRange("Whole").paragraphs;
           tps.load("items");
           await context.sync();
@@ -581,7 +528,7 @@
           blankAdded = r.added; emptyRemoved = r.removed;
         } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
       }
-      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, emptyRemoved, spacingCleaned, quotes: quotesFixed, tables: tablesDone, tableErrors,
+      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, emptyRemoved, quotes: quotesFixed, tables: tablesDone, tableErrors,
         equations: eqRes.converted, inlineMath: eqRes.inline, autofitUnsupported, equationsOk: eqRes.alreadyOk, mathType: eqRes.mathType, equationErrors: eqRes.errors };
     });
   }
@@ -627,10 +574,17 @@
     let tail = range.end - 1;
     while (tail > range.start && blank(tail)) tail--;
     const tailStart = tail + 1; // paragraf kosong di ujung bagian: [tailStart, range.end)
+    // deretan paragraf kosong yang mengapit dua tabel: satu harus tetap ada, kalau tidak kedua tabel menyatu (tabel rusak)
+    const sepKeep = new Set();
+    for (let k = 0; k < inside.length; ) {
+      let e = k;
+      while (e + 1 < inside.length && inside[e + 1] === inside[e] + 1) e++;
+      const a = inside[k], b = inside[e];
+      if (a - 1 >= 0 && infos[a - 1].inTable && b + 1 <= last && infos[b + 1].inTable && !inside.slice(k, e + 1).some((j) => keep.has(j))) sepKeep.add(a);
+      k = e + 1;
+    }
     inside.forEach((j) => {
-      if (keep.has(j) || j === last) return;
-      const pv = j - 1, nx = j + 1;
-      if (pv >= 0 && infos[pv].inTable && nx <= last && infos[nx].inTable) return; // pemisah dua tabel
+      if (keep.has(j) || sepKeep.has(j) || j === last) return;
       if (range.nextIndex >= 0 && j === tailStart) return; // satu baris kosong sebelum judul berikutnya
       del.push(j);
     });
@@ -1109,10 +1063,22 @@
       const stop = Math.min(...[infos.findIndex((p) => E.RE_ABSTRACT_HEAD.test((p.text || "").trim())), firstKey ? firstKey.index : -1, 12].filter((x) => x >= 0));
       const t = infos.findIndex((p, j) => j < stop && !p.inTable && (p.text || "").replace(/[\s\u200b]/g, "").length > 0);
       if (t < 0) return { added: false, reason: "Judul artikel tidak ditemukan." };
+      // paragraf judul seperti template: gaya Normal (bukan heading -> tidak masuk Navigation), 6 pt sebelum/sesudah
+      // (spasi 6 pt di atas memberi jarak antara garis ungu dan teks judul), tengah, Cambria 14 bold hitam
+      const TF = profile.decor.title;
+      if (TF) {
+        const tp = paras[t];
+        tp.styleBuiltIn = "Normal";
+        tp.alignment = TF.align || "Centered";
+        tp.spaceBefore = TF.before; tp.spaceAfter = TF.after; tp.lineSpacing = 12 * (TF.line || 1);
+        tp.firstLineIndent = 0; tp.leftIndent = 0; tp.rightIndent = 0;
+        tp.font.set({ name: profile.font, size: TF.size, bold: !!TF.bold, italic: false, color: profile.color });
+        await context.sync();
+      }
       const ox = [];
       for (let j = 0; j <= t; j++) if (!infos[j].inTable) ox.push(paras[j].getRange("Whole").getOoxml());
       await context.sync();
-      if (ox.some((o) => hasTitleRule(o.value || "", R))) return { added: false, present: true };
+      if (ox.some((o) => hasTitleRule(o.value || "", R))) return { added: false, present: true, titleFormatted: !!TF };
       const xml = ox[ox.length - 1].value;
       // sisipkan run garis tepat setelah <w:pPr> paragraf judul (posisi relatif terhadap paragraf, tidak memengaruhi teks)
       const bodyAt = xml.indexOf("<w:body>");
@@ -1139,7 +1105,7 @@
           if (!prev.isNullObject && (prev.text || "").trim()) { extra.delete(); await context.sync(); }
         }
       }
-      return { added: true };
+      return { added: true, titleFormatted: !!TF };
     });
   }
 

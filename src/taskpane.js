@@ -363,8 +363,8 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       if (state.profile.decor && state.profile.decor.titleRule) {
         try {
           const r = await WordOps.ensureTitleRule(state.profile);
-          rows.push(`<div class="tr${r.reason ? " err" : ""}"><span>Garis judul</span><span class="tn">${esc(r.added ? "garis ditambahkan" : r.present ? "sudah ada" : (r.reason || "dilewati"))}</span></div>`);
-        } catch (e) { rows.push(`<div class="tr err"><span>Garis judul</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
+          rows.push(`<div class="tr${r.reason ? " err" : ""}"><span>Judul artikel</span><span class="tn">${esc(r.reason || ((r.titleFormatted ? "dirapikan · " : "") + (r.added ? "garis ungu ditambahkan" : "garis ungu sudah ada")))}</span></div>`);
+        } catch (e) { rows.push(`<div class="tr err"><span>Judul artikel</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
       }
       for (const s of state.profile.sections) {
         if (s.kind === "abstract") {
