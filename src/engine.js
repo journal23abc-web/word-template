@@ -139,11 +139,16 @@
       color: "#000000", shading: "#CBC3E3", headingColor: "#2F5496", headingSize: 12, tidy: true });
     p.detect.capsSubheadings = "sentence"; // judul KAPITAL lain di dalam IMRAD -> sub-heading (huruf kalimat)
     p.layout.ensureBlankBeforeSection = true; // satu baris kosong sebelum judul bagian
+    p.layout.removeEmptyParas = true;         // baris kosong di dalam bagian dibuang (gambar/objek tetap)
+    p.layout.normalizeStyles = true;          // Normal (Web)/No Spacing/Heading 2 -> Normal seperti template
+    p.table.cleanSpacing = true;              // buang jarak antarsel (cell spacing) tabel salinan web
+    p.table.cellPadLR = 5.4;                  // jarak teks ke garis sel kiri/kanan standar Word (0,19 cm)
+    p.rev = 12;                               // naikkan bila nilai bawaan VOICE berubah (profil tersimpan diperbarui)
     // garis ungu di atas judul artikel (Straight Connector, 2,25 pt, #7030A0, selebar teks)
     p.decor = { titleRule: { color: "7030A0", weightEmu: 28575, widthEmu: 5906770, xEmu: 5715, yEmu: 19050 } };
     const concl = p.sections.findIndex((x) => x.key === "concl");
     p.sections.splice(concl + 1, 0, { key: "ack", title: "ACKNOWLEDGMENT", aliases: ["Acknowledgment", "Acknowledgement", "Acknowledgements", "ACKNOWLEDGEMENT", "Ucapan Terima Kasih"] });
-    p.sections.find((x) => x.key === "refs").heading = { before: 12, after: 0 };
+    Object.assign(p.sections.find((x) => x.key === "refs"), { heading: { before: 12, after: 0 }, blankBefore: false });
     return p;
   })();
 

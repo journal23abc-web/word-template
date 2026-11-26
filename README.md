@@ -109,6 +109,18 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
+**v12.1 (perbaikan Rapikan VOICE, hasil uji di Word):**
+- Template VOICE yang sudah tersimpan dari versi lama kini **otomatis diperbarui** ke format terbaru. Sebelumnya nilai lama (judul bagian 6/6 pt, referensi hanging 0,83 cm, sel tabel rata kiri) tetap dipakai sehingga Rapikan tampak tidak mengubah apa-apa. Batas kata yang Anda atur tetap.
+- **Baris kosong** di dalam bagian dibuang (paragraf gambar, rumus, objek, dan section break tetap). Sebelum tiap judul bagian disisakan tepat satu baris kosong, kecuali REFERENCES (tanpa baris kosong, spasi 12 pt).
+- Paragraf bergaya **Normal (Web) / No Spacing / Heading 2–3** dijadikan Normal seperti template. Normal (Web) membawa spasi otomatis ±14 pt yang tidak hilang hanya dengan mengubah spasi sebelum/sesudah.
+- Tabel:
+  - Judul kolom sekarang benar-benar **bold dan di tengah**.
+  - Perataan isi diterapkan per sel (sebelumnya yang berubah posisi baris, bukan teksnya).
+  - Jarak antarsel dari tabel salinan web (garis tampak ganda) dibuang.
+  - Margin sel kiri/kanan kembali 0,19 cm.
+- Paragraf gambar dibuat di tengah dengan spasi 6/6 pt.
+- Latar ungu abstrak juga diberikan ke sel abstrak, untuk Word yang belum mendukung latar paragraf lewat add-in.
+
 **v12:**
 - Menu **Tempel keseluruhan** dan **Tempel bagian** digabung menjadi satu menu **Tempel & Rapikan**: 1. Tempel seluruh artikel, 2. Rapikan seluruh dokumen, 3. Tempel & rapikan per bagian.
 - **VOICE** diselaraskan dengan naskah copyedit terbaru (perubahan ini hanya berlaku untuk VOICE; template jurnal lain tidak berubah):

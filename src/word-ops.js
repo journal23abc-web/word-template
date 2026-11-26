@@ -117,22 +117,30 @@
         }
       });
     }
-    rows.slice(0, hRows).forEach((r) => { r.font.bold = !!T.headerBold; });
     const auto = T.cellAlign === "Auto";
-    tbl.horizontalAlignment = auto ? "Centered" : (T.cellAlign || "Centered");
-    if (T.firstColLeft) rows.forEach((row) => { row.cells.getFirst().horizontalAlignment = "Left"; });
-    if (T.headerAlign) rows.slice(0, hRows).forEach((row) => { row.horizontalAlignment = T.headerAlign; });
-    // "Auto": kolom angka/kode di tengah, kolom teks rata kiri-kanan (baris bersel gabungan dilewati)
+    const base = auto ? "Centered" : (T.cellAlign || "Centered");
+    tbl.horizontalAlignment = base;
     let cellsAligned = 0;
-    if (auto) {
+    if (t.grid) {
+      // per paragraf sel (andal di semua versi Word): judul kolom bold + rata, isi per kolom
       const vals = rows.map((r) => (r.values && r.values[0]) || []);
-      if (vals.some((v) => v.length)) {
-        const al = E.tableColumnAligns(vals.map((v, r) => (cc[r] === maxC ? v : [])), hRows);
-        for (let r = hRows; r < n; r++) {
-          if (cc[r] !== maxC) continue;
-          al.forEach((a, c) => { if (a !== "Centered") { tbl.getCell(r, c).horizontalAlignment = a; cellsAligned++; } });
+      const al = auto ? E.tableColumnAligns(vals.map((v, r) => (cc[r] === maxC ? v : [])), hRows) : [];
+      t.grid.forEach((cells, r) => cells.forEach((ps, c) => ps.forEach((p) => {
+        if (r < hRows) {
+          p.font.bold = !!T.headerBold;
+          p.alignment = T.headerAlign || base;
+        } else {
+          let a = base;
+          if (auto && cc[r] === maxC && al[c]) a = al[c];
+          else if (auto && c === 0) a = "Justified";
+          if (T.firstColLeft && c === 0) a = "Left";
+          p.alignment = a;
+          if (a !== base) cellsAligned++;
         }
-      }
+      })));
+    } else {
+      rows.slice(0, hRows).forEach((r) => { r.font.bold = !!T.headerBold; });
+      if (T.firstColLeft) rows.forEach((row) => { row.cells.getFirst().horizontalAlignment = "Left"; });
     }
     // AutoFit to contents (Word desktop baru: WordApiDesktop 1.4), lalu tabel di tengah halaman
     let autofit = null;
@@ -143,6 +151,70 @@
     }
     if (T.align) tbl.alignment = T.align;
     return { autofit, headerRows: hRows, cellsAligned };
+  }
+
+  /**
+   * Tabel salinan web/HTML sering membawa jarak antarsel (cell spacing) & margin sel 0,75 pt sehingga garis tampak
+   * ganda dan teks menempel ke garis. Office.js tidak punya pengaturan cell spacing, jadi OOXML tabel dibersihkan
+   * lalu tabel diganti di tempat. return tabel baru, atau null bila tidak perlu/gagal (dokumen tidak berubah).
+   */
+  async function cleanTableSpacing(context, tbl) {
+    try {
+      const rg = tbl.getRange("Whole");
+      const ox = rg.getOoxml();
+      const before = tbl.getParagraphBeforeOrNullObject();
+      before.load("isNullObject");
+      // urutan paragraf setelah tabel (untuk mengenali paragraf kosong tambahan dari Word)
+      const chain = async (p0, n) => {
+        const seq = []; let p = p0;
+        for (let k = 0; k < n; k++) {
+          p.load("isNullObject,text,tableNestingLevel");
+          await context.sync();
+          if (p.isNullObject || p.tableNestingLevel) break;
+          seq.push(p);
+          p = p.getNextOrNullObject();
+        }
+        return seq;
+      };
+      const lead = (seq) => { let k = 0; while (k < seq.length && !(seq[k].text || "").trim()) k++; return k; };
+      const old = await chain(tbl.getParagraphAfterOrNullObject(), 4);
+      const x = ox.value || "";
+      if (!/<w:tblCellSpacing\b/.test(x) || before.isNullObject) return null;
+      const tStart = x.indexOf("<w:tbl>"), tEnd = x.lastIndexOf("</w:tbl>");
+      if (tStart < 0 || tEnd < 0 || (x.match(/<w:tbl>/g) || []).length !== 1) return null; // tabel bersarang: lewati
+      let tb = x.slice(tStart, tEnd + 8)
+        .replace(/<w:tblCellSpacing\b[^>]*\/>/g, "")
+        .replace(/(<w:tblPr>[\s\S]*?)<w:tblCellMar>[\s\S]*?<\/w:tblCellMar>/, "$1")
+        .replace(/<w:trPr>\s*<\/w:trPr>|<w:trPr\/>/g, "");
+      const out = x.slice(0, tStart) + tb + x.slice(tEnd + 8);
+      rg.insertOoxml(out, "Replace");
+      await context.sync();
+      const first = before.getNextOrNullObject();
+      first.load("isNullObject,tableNestingLevel");
+      await context.sync();
+      if (first.isNullObject || !first.tableNestingLevel) return null;
+      const nt = first.parentTableOrNullObject;
+      nt.load("isNullObject");
+      await context.sync();
+      if (nt.isNullObject) return null;
+      // Word kadang menambah paragraf kosong setelah tabel yang diganti -> buang kelebihannya
+      const nw = await chain(nt.getParagraphAfterOrNullObject(), 5);
+      const extra = lead(nw) - lead(old);
+      if (extra > 0 && lead(old) < 4) { nw.slice(0, extra).forEach((q) => q.delete()); await context.sync(); }
+      return nt;
+    } catch (e) { console.warn("jarak antarsel tidak dibersihkan", e); return null; }
+  }
+
+  /** Muat paragraf tiap sel: t.grid[baris][kolom] = [Paragraph]. Gagal -> t.grid tidak diisi. */
+  async function loadTableGrid(context, t) {
+    try {
+      const rows = t.rows.items;
+      rows.forEach((r) => r.cells.load("items"));
+      await context.sync();
+      const cps = rows.map((r) => r.cells.items.map((c) => { const ps = c.body.paragraphs; ps.load("items"); return ps; }));
+      await context.sync();
+      t.grid = cps.map((row) => row.map((ps) => ps.items));
+    } catch (e) { console.warn("sel tabel tidak terbaca, pakai cara lama", e); t.grid = null; }
   }
 
   /**
@@ -208,6 +280,7 @@
     if (tables.length) {
       for (const t of tables) { t.paras = t.table.getRange("Whole").paragraphs; t.paras.load("items"); t.rows = t.table.rows; t.rows.load("items/cellCount,items/values"); }
       await context.sync();
+      for (const t of tables) await loadTableGrid(context, t);
       for (const t of tables) { const fr = formatTable(t, profile); if (fr && fr.autofit === false) autofitUnsupported = true; }
       await context.sync();
     }
@@ -265,9 +338,9 @@
   /* ---------------- membaca struktur dokumen ---------------- */
   async function readStructure(context, profile, withBold) {
     const paras = context.document.body.paragraphs;
-    paras.load(withBold ? "items/text,items/tableNestingLevel,items/font/bold,items/font/italic" : "items/text,items/tableNestingLevel");
+    paras.load(withBold ? "items/text,items/tableNestingLevel,items/font/bold,items/font/italic,items/styleBuiltIn" : "items/text,items/tableNestingLevel");
     await context.sync();
-    const infos = paras.items.map((p) => ({ text: p.text, inTable: p.tableNestingLevel > 0, level: p.tableNestingLevel, bold: withBold ? p.font.bold : undefined, italic: withBold ? p.font.italic : undefined }));
+    const infos = paras.items.map((p) => ({ text: p.text, inTable: p.tableNestingLevel > 0, level: p.tableNestingLevel, bold: withBold ? p.font.bold : undefined, italic: withBold ? p.font.italic : undefined, style: withBold ? p.styleBuiltIn : undefined }));
     const heads = E.findSectionHeadings(infos, profile);
     return { paras: paras.items, infos, heads };
   }
@@ -405,22 +478,13 @@
 
       // judul bagian
       const hp = paras[range.start];
-      applyExisting(hp, { type: "section", sec }, profile, infos[range.start].bold);
+      applyExisting(hp, { type: "section", sec }, profile, infos[range.start].bold, infos[range.start].italic, infos[range.start].style);
       if (profile.sectionHeading.caps) {
         const t = infos[range.start].text.trim();
         if (t !== t.toUpperCase()) hp.insertText(t.toUpperCase(), "Replace");
       }
       let n = 0, quotesFixed = 0, capsFixed = 0;
-      // satu baris kosong sebelum judul bagian (bila profil memintanya)
-      let blankAdded = 0;
-      if (profile.layout && profile.layout.ensureBlankBeforeSection && range.start > 0) {
-        const pv = infos[range.start - 1];
-        if (pv && !pv.inTable && (pv.text || "").trim()) {
-          const b = hp.insertParagraph("", "Before");
-          formatNewParagraph(b, { type: "blank" }, profile);
-          blankAdded = 1;
-        }
-      }
+      let blankAdded = 0, emptyRemoved = 0;
       const Q = Object.assign({ minBlockWords: 40, removeMarks: true, attribution: "paren", mergeAttribution: true }, profile.quote || {});
       let lastQuote = -1;
       idx.forEach((j, k) => {
@@ -448,7 +512,7 @@
           const nt = E.plain(it.runs).trim();
           if (nt && nt !== t) { paras[j].insertText(nt, "Replace"); capsFixed++; }
         }
-        applyExisting(paras[j], it, profile, infos[j].bold, infos[j].italic);
+        applyExisting(paras[j], it, profile, infos[j].bold, infos[j].italic, infos[j].style);
         if (it.type === "quote") { fixExistingQuote(paras[j], infos[j].text || "", Q); lastQuote = j; quotesFixed++; } else lastQuote = -1;
         if (it.type === "note" && profile.note && (profile.note.labelBold || profile.note.labelItalic)) {
           const m = /^(Notes?|Catatan|Sumber|Source|Keterangan)\s*[.:]/i.exec(t);
@@ -471,6 +535,9 @@
 
       // referensi ganda dihapus (IEEE: nomor & sitasi di badan artikel ikut disesuaikan)
       const dup = sec.kind === "references" ? await dedupeReferences(context, paras, infos, idx, range) : { removed: 0 };
+      if (sec.kind === "references" && profile.layout && (profile.layout.removeEmptyParas || profile.layout.ensureBlankBeforeSection)) {
+        try { await tidyBlankLines(context, paras, infos, range, profile, hp, sec); } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
+      }
       if (sec.kind === "references") return { formatted: n, headings: 0, quotes: 0, tables: 0, tableErrors: 0, equations: 0, dupRemoved: dup.removed, dupList: dup.list || [], renumbered: dup.renumbered || 0, citations: dup.citations || 0 };
 
       // rumus: baris rumus berupa teks -> persamaan Word; nomor "(1)" di baris terpisah digabung
@@ -478,12 +545,13 @@
       n += eqRes.converted;
 
       // tabel di bagian ini — jalan dari paragraf tabel pertama, lompati seluruh paragraf tabel itu
-      let tablesDone = 0, tableErrors = 0, autofitUnsupported = false;
+      let tablesDone = 0, tableErrors = 0, autofitUnsupported = false, spacingCleaned = 0;
       for (let j = range.start + 1; j < range.end; ) {
         if (!infos[j].inTable) { j++; continue; }
         let next = j + 1;
         try {
-          const tbl = paras[j].parentTableOrNullObject;
+          let tbl = paras[j].parentTableOrNullObject;
+          if (profile.table.cleanSpacing) { const nt = await cleanTableSpacing(context, tbl); if (nt) { tbl = nt; spacingCleaned++; } }
           const tps = tbl.getRange("Whole").paragraphs;
           tps.load("items");
           await context.sync();
@@ -491,9 +559,14 @@
           const t = { table: tbl, paras: tps, rows: tbl.rows };
           t.rows.load("items/cellCount,items/values");
           await context.sync();
+          await loadTableGrid(context, t);
           const fr = formatTable(t, profile, { existing: true });
           if (fr && fr.autofit === false) autofitUnsupported = true;
           await context.sync();
+          // jarak teks ke garis sel standar Word (tabel salinan web sering 0,75 pt)
+          if (profile.table.cellPadLR != null) {
+            try { ["Left", "Right"].forEach((l) => tbl.setCellPadding(l, profile.table.cellPadLR)); ["Top", "Bottom"].forEach((l) => tbl.setCellPadding(l, 0)); await context.sync(); } catch (e) { /* versi lama */ }
+          }
           tablesDone++;
         } catch (e) {
           tableErrors++; console.warn("tabel gagal dirapikan", e);
@@ -501,9 +574,82 @@
         }
         j = next;
       }
-      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, quotes: quotesFixed, tables: tablesDone, tableErrors,
+      // baris kosong: dibuang di dalam bagian, tepat satu sebelum judul bagian (bila profil memintanya)
+      if (profile.layout && (profile.layout.removeEmptyParas || profile.layout.ensureBlankBeforeSection)) {
+        try {
+          const r = await tidyBlankLines(context, paras, infos, range, profile, hp, sec);
+          blankAdded = r.added; emptyRemoved = r.removed;
+        } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
+      }
+      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, emptyRemoved, spacingCleaned, quotes: quotesFixed, tables: tablesDone, tableErrors,
         equations: eqRes.converted, inlineMath: eqRes.inline, autofitUnsupported, equationsOk: eqRes.alreadyOk, mathType: eqRes.mathType, equationErrors: eqRes.errors };
     });
+  }
+
+  /**
+   * Baris kosong (paragraf tanpa teks, gambar, objek, rumus, atau section break):
+   *  - di dalam bagian dibuang (kecuali pemisah dua tabel dan paragraf terakhir dokumen);
+   *  - sebelum judul bagian ini tepat satu (yang pertama dipertahankan; ditambah bila tidak ada).
+   */
+  async function tidyBlankLines(context, paras, infos, range, profile, hp, sec) {
+    const L = profile.layout || {};
+    const blank = (j) => j >= 0 && j < infos.length && !infos[j].inTable && !(infos[j].text || "").replace(/[\s\u200b\u00a0]/g, "");
+    // paragraf kosong sebelum judul ini
+    const before = [];
+    for (let j = range.start - 1; j >= 0 && blank(j); j--) before.unshift(j);
+    const inside = [];
+    if (L.removeEmptyParas) for (let j = range.start + 1; j < range.end; j++) if (blank(j)) inside.push(j);
+    const cand = before.concat(inside);
+    // isi paragraf kosong diperiksa lewat OOXML: gambar/objek/rumus/section break tidak boleh dihapus
+    const ox = cand.map((j) => paras[j].getRange("Whole").getOoxml());
+    const pics = cand.map((j) => { const c = paras[j].inlinePictures; c.load("items"); return c; });
+    await context.sync();
+    const keep = new Set();
+    cand.forEach((j, k) => {
+      const x = ox[k].value || "";
+      const body = x.indexOf("<w:body>") >= 0 ? x.slice(x.indexOf("<w:body>")) : x;
+      if ((pics[k].items || []).length || /<w:drawing\b|<w:pict\b|<w:object\b|<m:oMath|<w:fldSimple|<w:fldChar|<w:bookmarkStart(?![^>]*w:name="_GoBack")/.test(body) || /<w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:sectPr/.test(body)) keep.add(j);
+    });
+    const del = [];
+    // sebelum judul: sisakan yang pertama (paling atas) yang bukan objek
+    const bClean = before.filter((j) => !keep.has(j));
+    let added = 0;
+    if (sec && sec.blankBefore === false) bClean.forEach((j) => del.push(j)); // mis. REFERENCES VOICE: tanpa baris kosong (spasi 12 pt)
+    else if (bClean.length) bClean.slice(1).forEach((j) => del.push(j));
+    else if (L.ensureBlankBeforeSection && range.start > 0 && !infos[range.start - 1].inTable && !keep.has(range.start - 1)) {
+      const b = hp.insertParagraph("", "Before");
+      formatNewParagraph(b, { type: "blank" }, profile);
+      added = 1;
+    }
+    // di dalam bagian: semua dibuang, kecuali pemisah dua tabel, paragraf terakhir dokumen,
+    // dan baris kosong terakhir sebelum judul bagian berikutnya (diurus saat bagian itu dirapikan)
+    const last = infos.length - 1;
+    let tail = range.end - 1;
+    while (tail > range.start && blank(tail)) tail--;
+    const tailStart = tail + 1; // paragraf kosong di ujung bagian: [tailStart, range.end)
+    inside.forEach((j) => {
+      if (keep.has(j) || j === last) return;
+      const pv = j - 1, nx = j + 1;
+      if (pv >= 0 && infos[pv].inTable && nx <= last && infos[nx].inTable) return; // pemisah dua tabel
+      if (range.nextIndex >= 0 && j === tailStart) return; // satu baris kosong sebelum judul berikutnya
+      del.push(j);
+    });
+    // paragraf gambar di dalam bagian: tengah, spasi isi, tanpa indent (seperti template)
+    if (L.removeEmptyParas) {
+      const f = E.paraFormat({ type: "body" }, profile);
+      inside.forEach((j, k) => {
+        if (!keep.has(j)) return;
+        const kk = before.length + k;
+        const x = ox[kk].value || "";
+        if (!((pics[kk].items || []).length || /<w:drawing\b|<w:pict\b/.test(x))) return;
+        const p = paras[j];
+        p.alignment = "Centered"; p.spaceBefore = f.before; p.spaceAfter = f.after; p.lineSpacing = 12;
+        p.leftIndent = 0; p.firstLineIndent = 0; p.rightIndent = 0;
+      });
+    }
+    del.sort((a, b) => b - a).forEach((j) => paras[j].delete());
+    await context.sync();
+    return { added, removed: del.length };
   }
 
   /**
@@ -685,8 +831,15 @@
     }
   }
 
-  function applyExisting(p, it, profile, curBold, curItalic) {
+  function applyExisting(p, it, profile, curBold, curItalic, curStyle) {
     const f = E.paraFormat(it, profile);
+    // gaya lain (Normal (Web), No Spacing, Heading 2, …) -> Normal seperti template; hanya bila bold paragraf seragam
+    // (Normal (Web) membawa spasi otomatis 14 pt yang tidak bisa dimatikan lewat spaceBefore/After)
+    if (profile.layout && profile.layout.normalizeStyles && curStyle && curStyle !== "Normal" && (curBold === true || curBold === false) && it.type !== "equation") {
+      p.styleBuiltIn = "Normal";
+      p.font.bold = curBold;
+      if (curItalic === true || curItalic === false) p.font.italic = curItalic;
+    }
     p.alignment = f.align;
     p.spaceBefore = f.before;
     p.spaceAfter = f.after;
@@ -918,8 +1071,13 @@
         }
         n++;
       }
+      // Word lama (tanpa latar paragraf): latar diberikan ke sel abstrak
+      let cellShaded = false;
+      if (A.shading && infos[h].inTable) { // selalu juga ke sel: latar paragraf tidak diterapkan di sebagian versi Word
+        try { const c = hp.parentTableCellOrNullObject; c.load("isNullObject"); await context.sync(); if (!c.isNullObject) { c.shadingColor = A.shading; cellShaded = true; } } catch (e) { /* abaikan */ }
+      }
       await context.sync();
-      return { formatted: n, labels, shaded, shadingUnsupported: !!A.shading && !hasDesktop("1.3") };
+      return { formatted: n, labels, shaded, cellShaded, shadingUnsupported: !!A.shading && !shaded && !cellShaded };
     });
   }
 

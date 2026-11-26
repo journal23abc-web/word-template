@@ -48,6 +48,16 @@
       st.profiles[n] = Object.assign(E.clone(pr), { name: n });
       if (!st.presetsAdded.includes(pr.base)) st.presetsAdded.push(pr.base);
     });
+    // template bawaan yang nilai standarnya diperbarui (rev naik): salinan bawaan diganti versi baru;
+    // batas kata, aturan cek, dan nama jurnal yang diatur pengguna tetap dipakai
+    Object.keys(st.profiles).forEach((name) => {
+      const p = st.profiles[name], pr = E.presetFor(p.base);
+      if (!pr || !pr.rev || (p.rev || 0) >= pr.rev || pr.base !== p.base) return;
+      if (name !== pr.name && p.name !== pr.name) return; // salinan buatan pengguna tidak disentuh
+      const keep = { limits: p.limits, check: p.check, journal: p.journal };
+      st.profiles[name] = Object.assign(E.clone(pr), { name: p.name || name }, ...Object.entries(keep).filter(([, v]) => v).map(([k, v]) => ({ [k]: v })));
+      st.upgraded = (st.upgraded || []).concat(name);
+    });
     // profil lama: aturan kutipan diganti ke APA 7 (versi lama: italic, tanpa penanganan atribusi)
     Object.values(st.profiles).forEach((p) => { if (p.quote && !p.quote.apa) delete p.quote; });
     // profil lama: tambahkan kartu ABSTRACT bila belum ada
@@ -378,6 +388,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
             const bits = [`${r.formatted} paragraf`];
             if (r.headings) bits.push(`${r.headings} sub-heading`);
             if (r.capsHeadings) bits.push(`${r.capsHeadings} judul kapital → sub-heading`);
+            if (r.emptyRemoved) bits.push(`${r.emptyRemoved} baris kosong dibuang`);
             if (r.tables) bits.push(`${r.tables} tabel`);
             if (r.quotes) bits.push(`${r.quotes} kutipan`);
             if (r.equations) bits.push(`${r.equations} rumus`);
@@ -511,7 +522,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
         return;
       }
       const warn = r.tableErrors || r.equationErrors || r.mathType;
-      toast(`✓ ${r.formatted} paragraf dirapikan (${r.headings} sub-heading${r.quotes ? `, ${r.quotes} kutipan` : ""}${r.tables ? `, ${r.tables} tabel` : ""}${r.equations ? `, ${r.equations} rumus diubah jadi persamaan Word` : ""}${r.inlineMath ? `, ${r.inlineMath} rumus dalam kalimat dirapikan` : ""}).`
+      toast(`✓ ${r.formatted} paragraf dirapikan (${r.headings} sub-heading${r.emptyRemoved ? `, ${r.emptyRemoved} baris kosong dibuang` : ""}${r.quotes ? `, ${r.quotes} kutipan` : ""}${r.tables ? `, ${r.tables} tabel` : ""}${r.equations ? `, ${r.equations} rumus diubah jadi persamaan Word` : ""}${r.inlineMath ? `, ${r.inlineMath} rumus dalam kalimat dirapikan` : ""}).`
         + (r.tableErrors ? ` ${r.tableErrors} tabel gagal dirapikan (mungkin sel gabungan rumit).` : "")
         + (r.autofitUnsupported ? " AutoFit to contents belum didukung Word versi ini — lebar tabel dibiarkan." : "")
         + (r.equationErrors ? ` ${r.equationErrors} rumus gagal diubah — coba blok barisnya lalu pakai tab Rumus.` : "")
@@ -1139,6 +1150,11 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     $("#recount").addEventListener("click", recount);
     $("#runCheck").addEventListener("click", runCheck);
     if (inWord) refreshScan().then(renderSections);
+    if (state.store.upgraded && state.store.upgraded.length) {
+      toast(`Template ${state.store.upgraded.join(", ")} diperbarui ke format terbaru.`, "ok", 6000);
+      delete state.store.upgraded;
+      saveStore();
+    }
   }
 
   if (typeof Office !== "undefined" && Office.onReady) {
