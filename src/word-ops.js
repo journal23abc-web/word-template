@@ -90,7 +90,7 @@
     const line = (b, on) => { if (on) { b.type = "Single"; b.width = 0.5; b.color = "#000000"; } else b.type = "None"; };
     t.paras.items.forEach((p) => {
       p.styleBuiltIn = "Normal";
-      p.spaceBefore = 0; p.spaceAfter = 0; p.lineSpacing = 12; p.firstLineIndent = 0; p.leftIndent = 0; p.rightIndent = 0;
+      p.spaceBefore = +T.cellBefore || 0; p.spaceAfter = +T.cellAfter || 0; p.lineSpacing = 12; p.firstLineIndent = 0; p.leftIndent = 0; p.rightIndent = 0;
     });
     const tbl = t.table;
     const f = { name: profile.font, size: T.size, bold: false, color: profile.color, highlightColor: null };
@@ -118,8 +118,22 @@
       });
     }
     rows.slice(0, hRows).forEach((r) => { r.font.bold = !!T.headerBold; });
-    tbl.horizontalAlignment = T.cellAlign || "Centered";
+    const auto = T.cellAlign === "Auto";
+    tbl.horizontalAlignment = auto ? "Centered" : (T.cellAlign || "Centered");
     if (T.firstColLeft) rows.forEach((row) => { row.cells.getFirst().horizontalAlignment = "Left"; });
+    if (T.headerAlign) rows.slice(0, hRows).forEach((row) => { row.horizontalAlignment = T.headerAlign; });
+    // "Auto": kolom angka/kode di tengah, kolom teks rata kiri-kanan (baris bersel gabungan dilewati)
+    let cellsAligned = 0;
+    if (auto) {
+      const vals = rows.map((r) => (r.values && r.values[0]) || []);
+      if (vals.some((v) => v.length)) {
+        const al = E.tableColumnAligns(vals.map((v, r) => (cc[r] === maxC ? v : [])), hRows);
+        for (let r = hRows; r < n; r++) {
+          if (cc[r] !== maxC) continue;
+          al.forEach((a, c) => { if (a !== "Centered") { tbl.getCell(r, c).horizontalAlignment = a; cellsAligned++; } });
+        }
+      }
+    }
     // AutoFit to contents (Word desktop baru: WordApiDesktop 1.4), lalu tabel di tengah halaman
     let autofit = null;
     if (T.autoFit && T.autoFit !== "none") {
@@ -128,7 +142,7 @@
       else autofit = false;
     }
     if (T.align) tbl.alignment = T.align;
-    return { autofit, headerRows: hRows };
+    return { autofit, headerRows: hRows, cellsAligned };
   }
 
   /**
@@ -192,7 +206,7 @@
     }
     await context.sync();
     if (tables.length) {
-      for (const t of tables) { t.paras = t.table.getRange("Whole").paragraphs; t.paras.load("items"); t.rows = t.table.rows; t.rows.load("items/cellCount"); }
+      for (const t of tables) { t.paras = t.table.getRange("Whole").paragraphs; t.paras.load("items"); t.rows = t.table.rows; t.rows.load("items/cellCount,items/values"); }
       await context.sync();
       for (const t of tables) { const fr = formatTable(t, profile); if (fr && fr.autofit === false) autofitUnsupported = true; }
       await context.sync();
@@ -396,7 +410,17 @@
         const t = infos[range.start].text.trim();
         if (t !== t.toUpperCase()) hp.insertText(t.toUpperCase(), "Replace");
       }
-      let n = 0, quotesFixed = 0;
+      let n = 0, quotesFixed = 0, capsFixed = 0;
+      // satu baris kosong sebelum judul bagian (bila profil memintanya)
+      let blankAdded = 0;
+      if (profile.layout && profile.layout.ensureBlankBeforeSection && range.start > 0) {
+        const pv = infos[range.start - 1];
+        if (pv && !pv.inTable && (pv.text || "").trim()) {
+          const b = hp.insertParagraph("", "Before");
+          formatNewParagraph(b, { type: "blank" }, profile);
+          blankAdded = 1;
+        }
+      }
       const Q = Object.assign({ minBlockWords: 40, removeMarks: true, attribution: "paren", mergeAttribution: true }, profile.quote || {});
       let lastQuote = -1;
       idx.forEach((j, k) => {
@@ -418,7 +442,12 @@
         const t = (infos[j].text || "").trim();
         // baris persamaan "… (1)" / nomor saja / paragraf gambar: jangan diubah perataannya
         if (/\t/.test(infos[j].text || "") && /\(\d+[a-z]?\)\s*$/.test(t)) return;
-        if (t.replace(/[^\p{L}]/gu, "").length < 2) return;
+        if (t.replace(/[^\p{L}]/gu, "").length < 2 && !it.sig) return;
+        // judul KAPITAL di dalam bagian (bukan judul template) -> sub-heading berhuruf kalimat (bila profil memintanya)
+        if (it.type === "heading" && profile.detect.capsSubheadings && E.isAllCapsText(t) && it.runs) {
+          const nt = E.plain(it.runs).trim();
+          if (nt && nt !== t) { paras[j].insertText(nt, "Replace"); capsFixed++; }
+        }
         applyExisting(paras[j], it, profile, infos[j].bold, infos[j].italic);
         if (it.type === "quote") { fixExistingQuote(paras[j], infos[j].text || "", Q); lastQuote = j; quotesFixed++; } else lastQuote = -1;
         if (it.type === "note" && profile.note && (profile.note.labelBold || profile.note.labelItalic)) {
@@ -460,7 +489,7 @@
           await context.sync();
           next = j + Math.max(1, tps.items.length);
           const t = { table: tbl, paras: tps, rows: tbl.rows };
-          t.rows.load("items/cellCount");
+          t.rows.load("items/cellCount,items/values");
           await context.sync();
           const fr = formatTable(t, profile, { existing: true });
           if (fr && fr.autofit === false) autofitUnsupported = true;
@@ -472,7 +501,7 @@
         }
         j = next;
       }
-      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, quotes: quotesFixed, tables: tablesDone, tableErrors,
+      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, quotes: quotesFixed, tables: tablesDone, tableErrors,
         equations: eqRes.converted, inlineMath: eqRes.inline, autofitUnsupported, equationsOk: eqRes.alreadyOk, mathType: eqRes.mathType, equationErrors: eqRes.errors };
     });
   }
@@ -675,7 +704,8 @@
       else if (curItalic === true) p.font.italic = false; // APA: kutipan tidak italic
       if (curBold === true) p.font.bold = false;
     } else if (it.type === "note") {
-      if (curBold === true) p.font.bold = false;
+      if (it.sig && profile.note && profile.note.sigBold) p.font.bold = true;
+      else if (curBold === true) p.font.bold = false;
       if (profile.note && profile.note.italic) p.font.italic = true;
     } else if (it.type === "caption") {
       // caption: judul tidak bold/italic (label "Table 1." dibold terpisah)
@@ -815,22 +845,144 @@
     }
   }
 
+  /** Latar paragraf (Word desktop baru: WordApiDesktop 1.3). return true bila diterapkan. */
+  function setShading(p, color) {
+    if (!color || !hasDesktop("1.3")) return false;
+    try { p.shading.backgroundPatternColor = color; return true; } catch (e) { return false; }
+  }
+
   function writeAbstractParagraph(p, runs, profile) {
     const f = E.paraFormat({ type: "abstract" }, profile);
+    const A = profile.abstract || {};
+    const color = A.color || profile.color;
     // gaya paragraf (mis. Heading 3 + latar merah muda di AIEDS) sengaja TIDAK diubah
     p.alignment = f.align;
     p.spaceBefore = f.before;
     p.spaceAfter = f.after;
     p.lineSpacing = 12 * f.line;
     p.leftIndent = 0; p.firstLineIndent = 0;
-    p.font.set({ name: profile.font, size: f.size, bold: false, italic: f.italic, color: profile.color, underline: "None" });
+    p.font.set({ name: profile.font, size: f.size, bold: false, italic: f.italic, color, underline: "None" });
+    setShading(p, A.shading);
     let last = null;
     for (const r of runs) {
       if (r.br) { if (last) last.insertBreak("Line", "After"); continue; }
       if (!r.text) continue;
       last = p.insertText(r.text, "End");
-      last.font.set({ name: profile.font, size: f.size, bold: !!r.b, italic: !!r.i, superscript: !!r.sup, subscript: !!r.sub, color: profile.color, underline: "None" });
+      last.font.set({ name: profile.font, size: f.size, bold: !!r.b, italic: !!r.i, superscript: !!r.sup, subscript: !!r.sub, color, underline: "None" });
     }
+  }
+
+  /**
+   * Rapikan abstrak yang sudah ada: font/ukuran/warna/perataan/spasi template, label terstruktur
+   * ("Purpose – ") bold dengan pemisah template, latar paragraf; judul ABSTRACT diberi warna & ukuran template.
+   */
+  async function reformatAbstract(profile) {
+    return Word.run(async (context) => {
+      const loc = await locateAbstract(context, profile);
+      if (!loc) throw new Error("Judul ABSTRACT tidak ditemukan di dokumen.");
+      const { paras, infos, h, pick } = loc;
+      const A = profile.abstract || {};
+      const f = E.paraFormat({ type: "abstract" }, profile);
+      const color = A.color || profile.color;
+      let shaded = 0, labels = 0, n = 0;
+      // judul ABSTRACT
+      const hp = paras[h];
+      if (A.headingColor || A.headingSize) hp.font.set(Object.assign({ name: profile.font, bold: true }, A.headingColor ? { color: A.headingColor } : {}, A.headingSize ? { size: A.headingSize } : {}));
+      if (setShading(hp, A.shading)) shaded++;
+      for (const j of pick.targets) {
+        const t = infos[j].text || "";
+        if (!t.trim()) continue;
+        const p = paras[j];
+        p.alignment = f.align; p.spaceBefore = f.before; p.spaceAfter = f.after; p.lineSpacing = 12 * f.line;
+        p.leftIndent = 0; p.firstLineIndent = 0;
+        p.font.set({ name: profile.font, size: f.size, bold: false, color, underline: "None", highlightColor: null });
+        if (A.italic) p.font.italic = true;
+        if (setShading(p, A.shading)) shaded++;
+        // label terstruktur: seragamkan pemisah ("Purpose: " -> "Purpose – ") lalu bold
+        const spans = E.abstractLabelSpans(t, profile);
+        for (let k = spans.length - 1; k >= 0; k--) {
+          const sp = spans[k];
+          const src = t.slice(sp.start, sp.end);
+          const want = A.labelSep ? sp.label + A.labelSep : src;
+          const hit = p.search(src.trim(), { matchCase: true }).getFirstOrNullObject();
+          hit.load("isNullObject");
+          await context.sync();
+          if (hit.isNullObject) continue;
+          let rg = hit;
+          if (want.trim() !== src.trim()) rg = hit.insertText(want.replace(/\s+$/, ""), "Replace");
+          if (A.labelBold) {
+            if (A.sepBold) rg.font.bold = true;
+            else { const lb = rg.search(sp.label, { matchCase: true }).getFirstOrNullObject(); lb.font.bold = true; }
+          }
+          labels++;
+        }
+        n++;
+      }
+      await context.sync();
+      return { formatted: n, labels, shaded, shadingUnsupported: !!A.shading && !hasDesktop("1.3") };
+    });
+  }
+
+  /* ---------------- hiasan template: garis ungu di atas judul ---------------- */
+  function titleRuleRun(R) {
+    const id = 1000 + Math.floor(Math.random() * 1e8);
+    return '<w:r><w:rPr><w:noProof/></w:rPr><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ' +
+      'xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+      'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><mc:Choice Requires="wps"><w:drawing>' +
+      `<wp:anchor distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="251660288" behindDoc="0" locked="0" layoutInCell="1" allowOverlap="1">` +
+      `<wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${R.xEmu | 0}</wp:posOffset></wp:positionH>` +
+      `<wp:positionV relativeFrom="paragraph"><wp:posOffset>${R.yEmu | 0}</wp:posOffset></wp:positionV>` +
+      `<wp:extent cx="${R.widthEmu | 0}" cy="0"/><wp:effectExtent l="0" t="${R.weightEmu | 0}" r="0" b="${R.weightEmu | 0}"/><wp:wrapNone/>` +
+      `<wp:docPr id="${id}" name="Title Rule ${id}"/><wp:cNvGraphicFramePr/>` +
+      '<a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvCnPr/><wps:spPr>' +
+      `<a:xfrm><a:off x="0" y="0"/><a:ext cx="${R.widthEmu | 0}" cy="0"/></a:xfrm><a:prstGeom prst="line"><a:avLst/></a:prstGeom>` +
+      `<a:ln w="${R.weightEmu | 0}"><a:solidFill><a:srgbClr val="${R.color}"/></a:solidFill></a:ln></wps:spPr><wps:bodyPr/></wps:wsp>` +
+      '</a:graphicData></a:graphic></wp:anchor></w:drawing></mc:Choice></mc:AlternateContent></w:r>';
+  }
+  const hasTitleRule = (xml, R) => new RegExp('prst="line"[\\s\\S]{0,400}?srgbClr val="' + R.color + '"', "i").test(xml) || (/<v:line\b/.test(xml) && xml.indexOf(R.color) >= 0);
+
+  /** Pastikan garis hiasan template (mis. garis ungu VOICE) ada di paragraf judul artikel. */
+  async function ensureTitleRule(profile) {
+    const R = profile.decor && profile.decor.titleRule;
+    if (!R) return { skipped: true };
+    return Word.run(async (context) => {
+      const { paras, infos, heads } = await readStructure(context, profile);
+      const firstKey = heads.find((x) => x.key);
+      const stop = Math.min(...[infos.findIndex((p) => E.RE_ABSTRACT_HEAD.test((p.text || "").trim())), firstKey ? firstKey.index : -1, 12].filter((x) => x >= 0));
+      const t = infos.findIndex((p, j) => j < stop && !p.inTable && (p.text || "").replace(/[\s\u200b]/g, "").length > 0);
+      if (t < 0) return { added: false, reason: "Judul artikel tidak ditemukan." };
+      const ox = [];
+      for (let j = 0; j <= t; j++) if (!infos[j].inTable) ox.push(paras[j].getRange("Whole").getOoxml());
+      await context.sync();
+      if (ox.some((o) => hasTitleRule(o.value || "", R))) return { added: false, present: true };
+      const xml = ox[ox.length - 1].value;
+      // sisipkan run garis tepat setelah <w:pPr> paragraf judul (posisi relatif terhadap paragraf, tidak memengaruhi teks)
+      const bodyAt = xml.indexOf("<w:body>");
+      const pAt = xml.indexOf("<w:p", bodyAt < 0 ? 0 : bodyAt);
+      if (pAt < 0) return { added: false, reason: "OOXML judul tidak terbaca." };
+      const pEnd = xml.indexOf("</w:p>", pAt);
+      const seg = xml.slice(pAt, pEnd);
+      const pprEnd = seg.indexOf("</w:pPr>");
+      const at = pprEnd >= 0 ? pAt + pprEnd + 8 : pAt + seg.indexOf(">") + 1;
+      const out = xml.slice(0, at) + titleRuleRun(R) + xml.slice(at);
+      const p = paras[t];
+      const next = p.getNextOrNullObject();
+      next.load("isNullObject");
+      await context.sync();
+      p.insertOoxml(out, "Replace");
+      await context.sync();
+      // Word kadang menambah paragraf kosong setelah paragraf yang diganti -> buang
+      if (!next.isNullObject) {
+        const extra = next.getPreviousOrNullObject();
+        extra.load("text,isNullObject");
+        await context.sync();
+        if (!extra.isNullObject && !(extra.text || "").trim()) {
+          const prev = extra.getPreviousOrNullObject(); prev.load("text,isNullObject"); await context.sync();
+          if (!prev.isNullObject && (prev.text || "").trim()) { extra.delete(); await context.sync(); }
+        }
+      }
+      return { added: true };
+    });
   }
 
   /** Ganti isi abstrak di dokumen (atau sisipkan di kursor). */
@@ -1094,5 +1246,5 @@
     });
   }
 
-  root.WordOps = { insertEquation, convertSelection, readSelectedEquation, nextEquationNumber, collectMeta, scan, insertSection, reformatSection, clearSection, restoreSection, insertAbstract, clearAbstract, restoreAbstract, countWords, undoLast, _internal: { insertItems, formatNewParagraph, setStyle, placeEquation, readTextWidthCm, formatTable } };
+  root.WordOps = { reformatAbstract, ensureTitleRule, insertEquation, convertSelection, readSelectedEquation, nextEquationNumber, collectMeta, scan, insertSection, reformatSection, clearSection, restoreSection, insertAbstract, clearAbstract, restoreAbstract, countWords, undoLast, _internal: { insertItems, formatNewParagraph, setStyle, placeEquation, readTextWidthCm, formatTable } };
 })(typeof self !== "undefined" ? self : this);

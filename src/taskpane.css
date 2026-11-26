@@ -238,8 +238,13 @@ code { font: 11.5px Consolas, Menlo, monospace; background: var(--bg); padding: 
 .wnotes { margin-top: 8px; font-size: 11.5px; color: var(--muted); }
 .wnotes p { margin: 3px 0; }
 .rail .tab span.long { font-size: 9.5px; letter-spacing: -.01em; word-break: break-word; }
-.tidy-card { margin-top: 16px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
-.tidy-title { font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+/* ---------- Tempel & Rapikan: 1 seluruh artikel, 2 rapikan dokumen, 3 per bagian ---------- */
+.feature { margin: 0 0 12px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+.feature .drop { margin-top: 8px; }
+.feature .btnrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.feature-title { display: flex; align-items: center; gap: 7px; font-weight: 600; font-size: 12.5px; margin-bottom: 4px; }
+.feature-title .num { flex: none; width: 18px; height: 18px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+.feature-title.sub { margin: 16px 0 6px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: 8px; }
 .tidy-card .btn { margin-top: 8px; }
 #tidyResult { margin-top: 8px; font-size: 11.5px; }
 #tidyResult .tr { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-top: 1px solid var(--line); }
@@ -247,3 +252,4 @@ code { font: 11.5px Consolas, Menlo, monospace; background: var(--bg); padding: 
 #tidyResult .tr .tn { color: var(--muted); text-align: right; }
 #tidyResult .tr.err .tn { color: #b42318; }
 #tidyResult details { margin-top: 6px; color: var(--muted); }
+[hidden] { display: none !important; }

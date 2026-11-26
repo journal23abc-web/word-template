@@ -92,7 +92,7 @@
     document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false"); });
       $("#content").scrollTop = 0;
-      ["whole", "paste", "words", "check", "math", "template"].forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== b.dataset.tab));
+      ["paste", "words", "check", "math", "template"].forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== b.dataset.tab));
       if (b.dataset.tab === "words") recount();
       if (b.dataset.tab === "check") renderCheckSettings();
     }));
@@ -187,7 +187,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
           <div class="sec-meta ${p.items.length ? "" : "hidden"}">${summary(p.items)}</div>
           <div class="sec-actions">
             <button class="btn primary small act-insert" ${live.length ? "" : "disabled"}>${abs ? "Ganti abstrak di dokumen" : "Sisipkan ke dokumen"}</button>
-            ${abs ? "" : '<button class="btn small act-reformat" title="Terapkan format template ke isi yang sudah ada di bagian ini">Rapikan isi yang ada</button>'}
+            ${abs && !(state.profile.abstract && state.profile.abstract.tidy) ? "" : '<button class="btn small act-reformat" title="Terapkan format template ke isi yang sudah ada di bagian ini">Rapikan isi yang ada</button>'}
             <button class="btn small ghost act-clear" ${p.items.length ? "" : "disabled"} title="Kosongkan tempelan di panel ini (dokumen tidak berubah)">Kosongkan tempelan</button>
           </div>
           <div class="sec-actions danger-zone">
@@ -204,7 +204,8 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       drop.addEventListener("keydown", (ev) => { if (!(ev.ctrlKey || ev.metaKey) && ev.key.length === 1) ev.preventDefault(); });
       drop.addEventListener("drop", (ev) => ev.preventDefault());
       card.querySelector(".act-insert").addEventListener("click", () => doInsert([s.key]));
-      if (!abs) card.querySelector(".act-reformat").addEventListener("click", () => doReformat(s.key));
+      const rf = card.querySelector(".act-reformat");
+      if (rf) rf.addEventListener("click", () => doReformat(s.key));
       card.querySelector(".act-clear").addEventListener("click", () => { state.pending[s.key] = null; renderSections(); });
       card.querySelector(".act-wipe").addEventListener("click", () => doWipe([s.key]));
       const rb = card.querySelector(".act-restore");
@@ -348,8 +349,23 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     let ok = 0, fail = 0, skipped = 0;
     try {
       await refreshScan();
+      // hiasan template (mis. garis ungu di atas judul VOICE)
+      if (state.profile.decor && state.profile.decor.titleRule) {
+        try {
+          const r = await WordOps.ensureTitleRule(state.profile);
+          rows.push(`<div class="tr${r.reason ? " err" : ""}"><span>Garis judul</span><span class="tn">${esc(r.added ? "garis ditambahkan" : r.present ? "sudah ada" : (r.reason || "dilewati"))}</span></div>`);
+        } catch (e) { rows.push(`<div class="tr err"><span>Garis judul</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
+      }
       for (const s of state.profile.sections) {
-        if (s.kind === "abstract") continue;
+        if (s.kind === "abstract") {
+          if (!(state.profile.abstract && state.profile.abstract.tidy) || !state.found[s.key]) continue;
+          try {
+            const r = await WordOps.reformatAbstract(state.profile);
+            ok++;
+            rows.push(`<div class="tr"><span>${esc(s.title)}</span><span class="tn">${esc(`${r.formatted} paragraf · ${r.labels} label` + (r.shadingUnsupported ? " · latar ungu perlu Word versi baru" : ""))}</span></div>`);
+          } catch (e) { fail++; rows.push(`<div class="tr err"><span>${esc(s.title)}</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
+          continue;
+        }
         if (!state.found[s.key]) { skipped++; continue; }
         try {
           const r = await WordOps.reformatSection(s.key, state.profile);
@@ -361,6 +377,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
           } else {
             const bits = [`${r.formatted} paragraf`];
             if (r.headings) bits.push(`${r.headings} sub-heading`);
+            if (r.capsHeadings) bits.push(`${r.capsHeadings} judul kapital → sub-heading`);
             if (r.tables) bits.push(`${r.tables} tabel`);
             if (r.quotes) bits.push(`${r.quotes} kutipan`);
             if (r.equations) bits.push(`${r.equations} rumus`);
@@ -385,7 +402,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     d.addEventListener("keydown", (ev) => { if (!(ev.ctrlKey || ev.metaKey) && ev.key.length === 1) ev.preventDefault(); });
     d.addEventListener("drop", (ev) => ev.preventDefault());
     $("#wholeInsert").addEventListener("click", wholeInsert);
-    $("#wholeReview").addEventListener("click", () => document.querySelector('.tab[data-tab="paste"]').click());
+    $("#wholeReview").addEventListener("click", () => { const t = $("#perSection"); if (t && t.scrollIntoView) t.scrollIntoView({ behavior: "smooth", block: "start" }); });
     $("#wholeClear").addEventListener("click", () => {
       state.profile.sections.forEach((x) => { state.pending[x.key] = null; });
       state.whole = null; state.wholeClip = null;
@@ -483,6 +500,11 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     if (!needWord()) return;
     setBusy(true);
     try {
+      if (isAbs(key)) {
+        const a = await WordOps.reformatAbstract(state.profile);
+        toast(`✓ Abstrak dirapikan: ${a.formatted} paragraf, ${a.labels} label.` + (a.shadingUnsupported ? " Latar paragraf belum didukung Word versi ini." : ""), "ok", 5000);
+        return;
+      }
       const r = await WordOps.reformatSection(key, state.profile);
       if (sec(key) && sec(key).kind === "references") {
         toast(`✓ ${r.formatted - (r.dupRemoved || 0)} referensi dirapikan.` + (r.dupRemoved ? ` ${r.dupRemoved} referensi ganda dihapus${r.renumbered ? `, nomor diurutkan ulang dan ${r.citations} sitasi di teks disesuaikan` : ""}.` : " Tidak ada referensi ganda."), "ok", r.dupRemoved ? 9000 : 5000);
@@ -676,13 +698,14 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     { title: "Umum", fields: [
       ["font", "Font", "text"], ["color", "Warna teks", "color"],
       ["layout.blankBeforeSection", "Sisakan baris kosong sebelum judul bagian berikutnya", "bool"],
+      ["layout.ensureBlankBeforeSection", "Rapikan: tambahkan baris kosong sebelum judul bagian bila belum ada", "bool"],
     ] },
     { title: "Judul bagian (INTRODUCTION, METHOD, …)", prefix: "sectionHeading", fields: paraFields({ bold: true, caps: true }) },
     { title: "Sub-heading tingkat 2", prefix: "h2", fields: paraFields({ bold: true }) },
     { title: "Sub-heading tingkat 3", prefix: "h3", fields: paraFields({ bold: true }) },
     { title: "Paragraf isi", prefix: "body", fields: paraFields({ indent: true }) },
     { title: "Caption tabel & gambar", prefix: "caption", fields: [["labelBold", "Label \"Table 1.\" tebal", "bool"], ...paraFields({})] },
-    { title: "Catatan tabel (Note.)", prefix: "note", fields: [["labelItalic", "Label \"Note.\" miring", "bool"], ["labelBold", "Label \"Note.\" tebal", "bool"], ["italic", "Seluruh catatan miring", "bool"], ...paraFields({})] },
+    { title: "Catatan tabel (Note.)", prefix: "note", fields: [["labelItalic", "Label \"Note.\" miring", "bool"], ["labelBold", "Label \"Note.\" tebal", "bool"], ["italic", "Seluruh catatan miring", "bool"], ["sigBold", "Catatan signifikansi (**p < .01) tebal", "bool"], ...paraFields({})] },
     { title: "Abstrak", prefix: "abstract", fields: [
       ["size", "Ukuran font (pt)", "number", { step: 0.5, min: 6 }],
       ["italic", "Miring (italic)", "bool"],
@@ -691,6 +714,12 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       ["after", "Spasi sesudah (pt)", "number", { step: 1, min: 0 }],
       ["line", "Spasi baris (1 = tunggal)", "number", { step: 0.01, min: 0.5 }],
       ["labelBold", "Label abstrak terstruktur bold (Purpose – …)", "bool"],
+      ["sepBold", "Pemisah label ( – ) ikut bold", "bool"],
+      ["color", "Warna teks abstrak", "color"],
+      ["shading", "Latar paragraf abstrak (#RRGGBB, kosong = biarkan)", "text"],
+      ["headingColor", "Warna judul ABSTRACT (kosong = biarkan)", "text"],
+      ["headingSize", "Ukuran judul ABSTRACT (pt, 0 = biarkan)", "number", { step: 0.5, min: 0 }],
+      ["tidy", "Ikut dirapikan oleh \"Rapikan seluruh dokumen\"", "bool"],
       ["labelSep", "Pemisah label (kosong = ikuti tempelan)", "text", { desc: "Contoh: \" – \" (AIEDS) atau \": \"" }],
       ["joinLabeled", "Komponen terstruktur", "select", { options: [["linebreak", "1 paragraf, dipisah line break"], ["paragraphs", "Paragraf terpisah"]] }],
       ["labels", "Label yang dikenali (pisahkan koma)", "list"],
@@ -715,7 +744,10 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       ["after", "Spasi sesudah (pt)", "number", { step: 1, min: 0 }],
     ] },
     { title: "Tabel yang ditempel", prefix: "table", fields: [
-      ["cellAlign", "Perataan isi sel", "select", { options: ALIGN }],
+      ["cellAlign", "Perataan isi sel", "select", { options: [["Auto", "Otomatis (angka di tengah, teks rata kiri-kanan)"], ...ALIGN] }],
+      ["headerAlign", "Perataan judul kolom (kosong = ikut isi)", "select", { options: [["", "Ikut isi sel"], ...ALIGN] }],
+      ["cellBefore", "Spasi sebelum di sel (pt)", "number", { step: 1, min: 0 }],
+      ["cellAfter", "Spasi sesudah di sel (pt)", "number", { step: 1, min: 0 }],
       ["size", "Ukuran font tabel (pt)", "number", { step: 0.5 }], ["headerBold", "Baris judul tebal", "bool"],
       ["apaBorders", "Garis gaya APA (atas, bawah, bawah judul)", "bool"], ["firstColLeft", "Kolom pertama rata kiri", "bool"],
       ["autoFit", "Lebar tabel", "select", { options: [["content", "AutoFit to contents"], ["window", "AutoFit to window (selebar halaman)"], ["none", "Biarkan"]] }],
@@ -735,6 +767,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       ["maxHeadingWords", "Maks. kata untuk sub-heading", "number", { step: 1, min: 3 }],
       ["stripHeadingNumbers", "Hapus nomor heading (2.1, A.)", "bool"],
       ["titleCaseHeadings", "Ubah sub-heading ke Title Case", "bool"],
+      ["capsSubheadings", "Judul KAPITAL lain di dalam IMRAD", "select", { options: [["", "Biarkan"], ["sentence", "Jadikan sub-heading (huruf kalimat)"]] }],
       ["keepItalic", "Pertahankan italic dari tempelan", "bool"],
       ["keepBold", "Pertahankan bold di dalam paragraf", "bool"],
       ["keepSupSub", "Pertahankan superscript/subscript", "bool"],
@@ -752,7 +785,6 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     const opts = Object.keys(state.store.profiles).map((n) => `<option ${n === state.store.active ? "selected" : ""}>${esc(n)}</option>`).join("");
     sel.innerHTML = opts;
     $("#journalSelect").innerHTML = opts;
-    $("#journalSelectWhole").innerHTML = opts;
     const form = $("#templateForm");
     form.innerHTML = "";
     GROUPS.forEach((g, gi) => {
@@ -880,7 +912,6 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     };
     $("#profileSelect").addEventListener("change", (e) => switchProfile(e.target.value));
     $("#journalSelect").addEventListener("change", (e) => switchProfile(e.target.value));
-    $("#journalSelectWhole").addEventListener("change", (e) => switchProfile(e.target.value));
     $("#profDup").addEventListener("click", () => {
       let n = state.store.active + " (salinan)", k = 2;
       while (state.store.profiles[n]) n = state.store.active + " (salinan " + k++ + ")";
