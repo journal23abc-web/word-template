@@ -366,6 +366,16 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
           rows.push(`<div class="tr${r.reason ? " err" : ""}"><span>Judul artikel</span><span class="tn">${esc(r.reason || ((r.titleFormatted ? "dirapikan · " : "") + (r.added ? "garis ungu ditambahkan" : "garis ungu sudah ada")))}</span></div>`);
         } catch (e) { rows.push(`<div class="tr err"><span>Judul artikel</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
       }
+      if (state.profile.decor && state.profile.decor.headerFooter) {
+        try {
+          const r = await WordOps.tidyHeaderFooter(state.profile);
+          const bits = [];
+          if (r.headers) bits.push(`header hlm. 2+ (${r.headers})`);
+          if (r.footers) bits.push(`footer hlm. 2+ (${r.footers})`);
+          if (r.firstRule) bits.push("garis ungu footer hlm. 1 ditambahkan"); else if (r.firstRulePresent) bits.push("garis ungu footer hlm. 1 sudah ada");
+          rows.push(`<div class="tr"><span>Header & footer</span><span class="tn">${esc(bits.join(" · ") || "tidak ada yang diubah")}</span></div>`);
+        } catch (e) { rows.push(`<div class="tr err"><span>Header & footer</span><span class="tn">gagal: ${esc(errMsg(e))}</span></div>`); }
+      }
       for (const s of state.profile.sections) {
         if (s.kind === "abstract") {
           if (!(state.profile.abstract && state.profile.abstract.tidy) || !state.found[s.key]) continue;

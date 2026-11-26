@@ -146,7 +146,12 @@
     // garis ungu di atas judul artikel (Straight Connector, 2,25 pt, #7030A0, selebar teks)
     // garis berada 1,5 pt di bawah batas atas paragraf judul; spasi 6 pt sebelum judul membuat teks tidak menempel ke garis
     p.decor = { titleRule: { color: "7030A0", weightEmu: 28575, widthEmu: 5906770, xEmu: 5715, yEmu: 19050 },
-      title: { size: 14, bold: true, align: "Centered", before: 6, after: 6, line: 1 } };
+      title: { size: 14, bold: true, align: "Centered", before: 6, after: 6, line: 1 },
+      // header & footer seperti template: halaman 2+ (genap & ganjil) dan footer halaman 1
+      headerFooter: {
+        journalSize: 11, runningSize: 10, footerSize: 10, textWidthTw: 9354,
+        firstFooterRule: { color: "7030A0", weightEmu: 19050, widthEmu: 5906770, xEmu: 0, yEmu: 19050 }, // garis ungu di atas "Correspondence Author"
+      } };
     const concl = p.sections.findIndex((x) => x.key === "concl");
     p.sections.splice(concl + 1, 0, { key: "ack", title: "ACKNOWLEDGMENT", aliases: ["Acknowledgment", "Acknowledgement", "Acknowledgements", "ACKNOWLEDGEMENT", "Ucapan Terima Kasih"] });
     Object.assign(p.sections.find((x) => x.key === "refs"), { heading: { before: 12, after: 0 }, blankBefore: false });
@@ -1836,6 +1841,18 @@
     return items.filter((it) => it.type !== "abstract" || plain(it.runs).trim() || it.label);
   }
 
+  /** Running head halaman 2+ ("Nurhayati et al. │ Development of …") -> {left, right}; null bila tidak ada. */
+  function parseRunningHead(text) {
+    const lines = String(text || "").split(/[\r\n]+/);
+    for (const l of lines) {
+      const m = /^(.*?\S)\s*[│|]\s*(\S.*)$/.exec(l.replace(/\t/g, " "));
+      if (!m) continue;
+      const left = m[1].replace(/\s+/g, " ").trim(), right = m[2].replace(/\s+/g, " ").trim();
+      if (left.length >= 2 && right.length >= 3 && !/^\d+$/.test(left) && !/journal of/i.test(left)) return { left, right };
+    }
+    return null;
+  }
+
   /**
    * Rentang label abstrak terstruktur di satu paragraf yang sudah ada (untuk Rapikan):
    * [{start, end, label, sep}] — end = sesudah pemisah dan spasinya ("Purpose – ").
@@ -1961,7 +1978,7 @@
   const RE_CITE_LINE = /^(to cite this article|how to cite|cite this article|cara mengutip)/i;
 
   return {
-    classifyAbstract, abstractParagraphs, abstractLabelSpans, tableColumnAligns, isAllCapsText, capsToSentence, collectAcronyms, RE_SIGNOTE, pickAbstractTarget, abstractTargetsInCell, isAbstractNoise, RE_ABSTRACT_HEAD,
+    classifyAbstract, abstractParagraphs, abstractLabelSpans, parseRunningHead, tableColumnAligns, isAllCapsText, capsToSentence, collectAcronyms, RE_SIGNOTE, pickAbstractTarget, abstractTargetsInCell, isAbstractNoise, RE_ABSTRACT_HEAD,
     DEFAULT_PROFILE, PRESETS, presetFor, mergeProfile, clone,
     parseInput, parseHtml, splitWhole, wholeHeading, wholeHeadingMap, parseText, classify, classifyReferences, classifyExisting,
     findDuplicateRefs, renumberMap, renumberCitation, RE_CITE_GROUP, refNum, ieeeAutoItalic, paraFormat, finalRuns, prepareItems, prepareEquation, equationOptions, findDisplayLatex, inlineMathSpans, isLostLatex, runsFromOoxml, ooxmlKinds, cleanAttribution, looksLikeEquation, looksLikeAttribution, countWords, plain, normalizeRuns, titleCase, apaAutoItalic, linkUrls,

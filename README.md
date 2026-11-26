@@ -12,7 +12,7 @@ Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Con
 - **Abstrak**: kartu ABSTRACT mengganti teks di kotak abstrak (bukan menambah). Abstrak terstruktur (*Purpose – / Methodology – / Findings – …*) dikenali otomatis dari tempelan (juga *Design/methodology/approach:*, *Tujuan:*, dll.); labelnya dibuat **bold** dan pemisahnya diseragamkan sesuai template. Abstrak satu paragraf diformat sesuai ukuran dan perataan template. Baris *Keywords* di tempelan dilewati. Abstrak lama bisa dikembalikan, dan jumlah kata dibandingkan dengan batas abstrak jurnal
 - **Cek kesesuaian** (tab **Cek**): mencocokkan *To cite this article*, baik di badan dokumen, tabel, maupun footer, dengan artikelnya. Yang dicek: penulis (nama, urutan, inisial), judul, nama jurnal, volume/nomor, tahun, halaman (dibandingkan dengan nomor halaman awal dokumen), DOI (format, kelengkapan, kecocokan vX iY dan DOI di header), serta tanda baca (titik ganda, spasi ganda, placeholder). Juga memeriksa **article history**: tanggal terbaca dan valid, urutan Received ≤ Revised ≤ Accepted, dan jarak Received → Accepted **maks. 3 bulan** (bisa diubah per jurnal), tidak melewati bulan terbit, serta tanggal di masa depan. Selain itu memeriksa header/footer (placeholder "Author", "Title…", "XXXX"; running head penulis dan judul; nama jurnal) dan batas kata
 - **Hapus isi bagian**: kosongkan seluruh isi satu bagian di dokumen (atau semua bagian sekaligus) dengan judul bagian tetap ada, misalnya untuk mengganti Introduction dengan versi baru. Ada konfirmasi dan tombol **Kembalikan isi yang dihapus** (selama panel masih terbuka), dan Ctrl+Z tetap bisa dipakai
-- **Rapikan seluruh dokumen** (langkah 2 di menu Tempel & Rapikan): rapikan semua bagian di dokumen sekaligus, dengan ringkasan per bagian. Untuk **VOICE** juga: garis ungu di atas judul artikel ditambahkan bila hilang, abstrak dirapikan (latar ungu muda, label *Purpose – …* bold, teks hitam 10 pt), judul KAPITAL lain di dalam Introduction–Discussion dijadikan sub-heading, dan baris kosong sebelum judul bagian dilengkapi
+- **Rapikan seluruh dokumen** (langkah 2 di menu Tempel & Rapikan): rapikan semua bagian di dokumen sekaligus, dengan ringkasan per bagian. Untuk **VOICE** juga: judul artikel dan garis ungu di atasnya, header & footer (halaman 1 dan 2 dst.), abstrak dirapikan (latar ungu muda, label *Purpose – …* bold, teks hitam 10 pt), judul KAPITAL lain di dalam Introduction–Discussion dijadikan sub-heading, dan baris kosong sebelum judul bagian dilengkapi
 - **Referensi ganda dihapus** saat Rapikan di bagian References: dikenali dari teks yang sama (walau beda huruf besar/tanda baca/DOI vs tanpa DOI), DOI yang sama, atau penulis pertama + tahun sama dengan isi ≥ 85% mirip. Yang dipertahankan versi yang lebih lengkap (ber-DOI). Pada gaya **IEEE bernomor**, yang pertama dipertahankan, nomor referensi diurutkan ulang, dan **sitasi [n] di badan artikel (termasuk tabel) ikut disesuaikan**, misalnya [1], [3] → [1] dan [2]–[4] → [1]–[3]
 - **Rapikan isi yang ada**: terapkan format template ke paragraf yang sudah terlanjur ditempel manual (italic tidak diubah), **termasuk tabel** di bagian itu: garis vertikal dihapus, garis gaya APA (atas, bawah judul kolom, bawah tabel), font & ukuran tabel, judul kolom bold, perataan sel. Baris rumus yang masih berupa teks juga diubah menjadi persamaan Word
 - **Kutipan langsung** (mis. kutipan wawancara “…” Guru, S1) dikenali dan diformat sesuai APA 7 (lihat di bawah)
@@ -108,6 +108,20 @@ tests/                uji otomatis (Playwright)
 Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus sisipan terakhir" butuh WordApi 1.4 (Microsoft 365 / Word 2021).
 
 ## 6. Catatan versi
+
+**v12.3 (header & footer VOICE):**
+- **Header halaman 2 dst.** (ganjil dan genap) ditulis ulang seperti template:
+  - nama jurnal Cambria 11 bold di tengah;
+  - garis tipis;
+  - running head *Penulis et al. │ Judul singkat….* Cambria 10 bold (│ di tengah, judul rata kanan);
+  - dua baris kosong, sehingga teks halaman mulai di posisi yang sama dengan template.
+  - Teks running head yang sudah ada di dokumen dipakai apa adanya.
+- **Footer halaman 2 dst.** (*212 | Journal …* dan *Journal … | 213*): Cambria 10 bold.
+- **Footer halaman 1**:
+  - garis ungu (#7030A0, 1,5 pt) di atas *Correspondence Author* ditambahkan bila belum ada;
+  - spasi sebelum *Correspondence Author* 3 pt;
+  - *Page N of M* bold.
+- Header halaman 1 (logo, nama jurnal, DOI) tidak diubah.
 
 **v12.2:**
 - Judul artikel VOICE dirapikan seperti template: gaya Normal (tidak lagi ikut muncul sebagai heading di Navigation), di tengah, Cambria 14 bold, spasi 6 pt sebelum dan sesudah. Spasi 6 pt di atas judul itulah yang memberi jarak antara garis ungu dan teks judul; tanpa itu garisnya menempel ke judul.

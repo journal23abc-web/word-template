@@ -1035,6 +1035,128 @@
     });
   }
 
+  /* ---------------- header & footer (VOICE) ---------------- */
+  const PKG_HEAD = '<pkg:package xmlns:pkg="http://schemas.microsoft.com/office/2006/xmlPackage"><pkg:part pkg:name="/_rels/.rels" pkg:contentType="application/vnd.openxmlformats-package.relationships+xml"><pkg:xmlData><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships></pkg:xmlData></pkg:part><pkg:part pkg:name="/word/document.xml" pkg:contentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"><pkg:xmlData><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>';
+  const PKG_TAIL = "</w:body></w:document></pkg:xmlData></pkg:part></pkg:package>";
+  const xesc = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+  /**
+   * Header halaman 2+ seperti template VOICE:
+   *   1. nama jurnal, Cambria 11 bold, tengah
+   *   2. baris dengan garis bawah tipis (pemisah)
+   *   3. running head "Penulis et al. │ Judul singkat …." Cambria 10 bold (│ di tengah, judul rata kanan)
+   *   4–5. dua baris kosong
+   */
+  function runningHeaderXml(profile, rh) {
+    const H = profile.decor.headerFooter, font = profile.font || "Cambria";
+    const rpr = (sz) => `<w:rPr><w:rFonts w:ascii="${font}" w:eastAsia="Times New Roman" w:hAnsi="${font}" w:cs="Times New Roman"/><w:b/><w:bCs/><w:color w:val="000000"/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr>`;
+    const ppr = (extra, sz, jc) => `<w:pPr>${extra}<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:firstLine="0"/><w:jc w:val="${jc}"/>${rpr(sz)}</w:pPr>`;
+    const js = H.journalSize * 2, rs = H.runningSize * 2, W = H.textWidthTw || 9354;
+    const tabs = `<w:tabs><w:tab w:val="clear" w:pos="4680"/><w:tab w:val="clear" w:pos="9360"/><w:tab w:val="center" w:pos="${Math.round(W / 2)}"/><w:tab w:val="right" w:pos="${W}"/></w:tabs>`;
+    const name = (profile.journal && profile.journal.name) || "";
+    return PKG_HEAD +
+      `<w:p>${ppr("", js, "center")}<w:r>${rpr(js)}<w:t xml:space="preserve">${xesc(name)}</w:t></w:r></w:p>` +
+      `<w:p>${ppr('<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr>', 4, "left")}<w:r>${rpr(js)}<w:tab/></w:r></w:p>` +
+      `<w:p>${ppr(tabs, rs, "left")}<w:r>${rpr(rs)}<w:t xml:space="preserve">${xesc(rh.left)}</w:t></w:r><w:r>${rpr(rs)}<w:tab/><w:t>│</w:t></w:r><w:r>${rpr(rs)}<w:tab/><w:t xml:space="preserve">${xesc(rh.right)}</w:t></w:r></w:p>` +
+      `<w:p>${ppr("", js, "center")}</w:p><w:p>${ppr("", js, "left")}</w:p>` + PKG_TAIL; // 2 baris kosong: tinggi header (dan awal teks) sama dengan template
+  }
+
+  /**
+   * Rapikan header/footer seperti template:
+   *  - halaman 2+ (ganjil & genap): header ditulis ulang (nama jurnal, garis, running head) dengan teks running head yang ada;
+   *    footer "nomor | nama jurnal" Cambria 10 bold
+   *  - halaman 1: garis ungu di atas "Correspondence Author", "Page N of M" bold
+   */
+  async function tidyHeaderFooter(profile) {
+    const H = profile.decor && profile.decor.headerFooter;
+    if (!H) return { skipped: true };
+    return Word.run(async (context) => {
+      const secs = context.document.sections;
+      secs.load("items");
+      await context.sync();
+      const res = { headers: 0, footers: 0, firstRule: false, firstRulePresent: false, pageBold: 0, skippedHeaders: 0 };
+      const font = profile.font || "Cambria";
+      for (const sct of secs.items) {
+        // ---- header halaman 2+
+        for (const type of ["Primary", "EvenPages"]) {
+          let hb;
+          try { hb = sct.getHeader(type); } catch (e) { continue; }
+          const ps = hb.paragraphs;
+          ps.load("items/text");
+          await context.sync();
+          const rh = E.parseRunningHead(ps.items.map((p) => p.text).join("\n"));
+          if (!rh) { if (ps.items.some((p) => (p.text || "").trim())) res.skippedHeaders++; continue; }
+          hb.insertOoxml(runningHeaderXml(profile, rh), "Replace");
+          await context.sync();
+          // Word kadang menambah paragraf kosong di akhir: sisakan 5 paragraf (tinggi header sama dengan template)
+          const ps2 = hb.paragraphs;
+          ps2.load("items/text");
+          await context.sync();
+          for (let k = ps2.items.length - 1; k >= 5; k--) if (!(ps2.items[k].text || "").trim()) ps2.items[k].delete();
+          await context.sync();
+          res.headers++;
+        }
+        // ---- footer halaman 2+: "212 | Journal …" Cambria 10 bold
+        for (const type of ["Primary", "EvenPages"]) {
+          let fb;
+          try { fb = sct.getFooter(type); } catch (e) { continue; }
+          const ps = fb.paragraphs;
+          ps.load("items/text");
+          await context.sync();
+          const hits = ps.items.filter((p) => (p.text || "").trim());
+          if (!hits.length) continue;
+          hits.forEach((p) => p.font.set({ name: font, size: H.footerSize, bold: true, italic: false, color: "#000000" }));
+          await context.sync();
+          res.footers++;
+        }
+        // ---- footer halaman 1
+        let ff;
+        try { ff = sct.getFooter("FirstPage"); } catch (e) { ff = null; }
+        if (!ff) continue;
+        const fps = ff.paragraphs;
+        fps.load("items/text");
+        await context.sync();
+        const page = fps.items.filter((p) => /^\s*Page\s+\d+\s+of\s+\d+/i.test(p.text || ""));
+        page.forEach((p) => { p.font.bold = true; p.font.name = font; });
+        res.pageBold += page.length;
+        const ci = fps.items.findIndex((p) => /^\s*Correspondence\s+Author/i.test(p.text || ""));
+        if (ci >= 0 && H.firstFooterRule) {
+          const R = H.firstFooterRule;
+          const fox = ff.getOoxml();
+          await context.sync();
+          if (hasTitleRule(fox.value || "", R)) { res.firstRulePresent = true; continue; }
+          const cp = fps.items[ci];
+          cp.spaceBefore = 3;
+          await context.sync();
+          const ox = cp.getRange("Whole").getOoxml();
+          const next = cp.getNextOrNullObject();
+          next.load("isNullObject");
+          await context.sync();
+          const xml = ox.value || "";
+          const bodyAt = xml.indexOf("<w:body>");
+          const pAt = xml.indexOf("<w:p", bodyAt < 0 ? 0 : bodyAt);
+          if (pAt < 0) continue;
+          const seg = xml.slice(pAt, xml.indexOf("</w:p>", pAt));
+          const pprEnd = seg.indexOf("</w:pPr>");
+          const at = pprEnd >= 0 ? pAt + pprEnd + 8 : pAt + seg.indexOf(">") + 1;
+          cp.insertOoxml(xml.slice(0, at) + titleRuleRun(R) + xml.slice(at), "Replace");
+          await context.sync();
+          if (!next.isNullObject) {
+            const extra = next.getPreviousOrNullObject();
+            extra.load("text,isNullObject");
+            await context.sync();
+            if (!extra.isNullObject && !(extra.text || "").trim()) {
+              const prev = extra.getPreviousOrNullObject(); prev.load("text,isNullObject"); await context.sync();
+              if (!prev.isNullObject && /Correspondence/i.test(prev.text || "")) { extra.delete(); await context.sync(); }
+            }
+          }
+          res.firstRule = true;
+        }
+      }
+      return res;
+    });
+  }
+
   /* ---------------- hiasan template: garis ungu di atas judul ---------------- */
   function titleRuleRun(R) {
     const id = 1000 + Math.floor(Math.random() * 1e8);
@@ -1370,5 +1492,5 @@
     });
   }
 
-  root.WordOps = { reformatAbstract, ensureTitleRule, insertEquation, convertSelection, readSelectedEquation, nextEquationNumber, collectMeta, scan, insertSection, reformatSection, clearSection, restoreSection, insertAbstract, clearAbstract, restoreAbstract, countWords, undoLast, _internal: { insertItems, formatNewParagraph, setStyle, placeEquation, readTextWidthCm, formatTable } };
+  root.WordOps = { reformatAbstract, ensureTitleRule, tidyHeaderFooter, insertEquation, convertSelection, readSelectedEquation, nextEquationNumber, collectMeta, scan, insertSection, reformatSection, clearSection, restoreSection, insertAbstract, clearAbstract, restoreAbstract, countWords, undoLast, _internal: { insertItems, formatNewParagraph, setStyle, placeEquation, readTextWidthCm, formatTable, runningHeaderXml, titleRuleRun } };
 })(typeof self !== "undefined" ? self : this);
