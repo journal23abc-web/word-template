@@ -140,8 +140,10 @@
     p.detect.capsSubheadings = "sentence"; // judul KAPITAL lain di dalam IMRAD -> sub-heading (huruf kalimat)
     p.layout.ensureBlankBeforeSection = true; // satu baris kosong sebelum judul bagian
     p.layout.removeEmptyParas = true;         // baris kosong di dalam bagian dibuang (gambar/objek tetap)
-    p.layout.normalizeStyles = true;          // Normal (Web)/No Spacing/Heading 2 -> Normal seperti template
-    p.table.cellPadLR = 5.4;                  // jarak teks ke garis sel kiri/kanan standar Word (0,19 cm)
+    p.layout.normalizeStyles = true;
+    p.layout.formatExtraSections = true;      // FUNDING, DATA AVAILABILITY STATEMENT, … (tidak ada di template) diseragamkan          // Normal (Web)/No Spacing/Heading 2 -> Normal seperti template
+    p.table.cellPadLR = 5.4;
+    p.table.clearShading = true;              // latar sel (judul kolom berwarna) dihapus: template tanpa warna                  // jarak teks ke garis sel kiri/kanan standar Word (0,19 cm)
     p.rev = 12;                               // naikkan bila nilai bawaan VOICE berubah (profil tersimpan diperbarui)
     // garis ungu di atas judul artikel (Straight Connector, 2,25 pt, #7030A0, selebar teks)
     // garis berada 1,5 pt di bawah batas atas paragraf judul; spasi 6 pt sebelum judul membuat teks tidak menempel ke garis
@@ -149,7 +151,7 @@
       title: { size: 14, bold: true, align: "Centered", before: 6, after: 6, line: 1 },
       // header & footer seperti template: halaman 2+ (genap & ganjil) dan footer halaman 1
       headerFooter: {
-        journalSize: 11, runningSize: 10, footerSize: 10, textWidthTw: 9354,
+        journalSize: 11, runningSize: 10, footerSize: 10, pageSize: 11, textWidthTw: 9354, correspondenceLabel: true,
         firstFooterRule: { color: "7030A0", weightEmu: 19050, widthEmu: 5906770, xEmu: 0, yEmu: 19050 }, // garis ungu di atas "Correspondence Author"
       } };
     const concl = p.sections.findIndex((x) => x.key === "concl");

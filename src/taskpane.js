@@ -399,6 +399,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
             if (r.headings) bits.push(`${r.headings} sub-heading`);
             if (r.capsHeadings) bits.push(`${r.capsHeadings} judul kapital → sub-heading`);
             if (r.emptyRemoved) bits.push(`${r.emptyRemoved} baris kosong dibuang`);
+            if (r.extraSections) bits.push(`${r.extraSections} judul tambahan diseragamkan`);
             if (r.tables) bits.push(`${r.tables} tabel`);
             if (r.quotes) bits.push(`${r.quotes} kutipan`);
             if (r.equations) bits.push(`${r.equations} rumus`);

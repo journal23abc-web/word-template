@@ -117,6 +117,8 @@
         }
       });
     }
+    // warna latar sel (mis. judul kolom ungu muda) -> tanpa warna seperti template
+    if (T.clearShading) rows.forEach((r) => { r.shadingColor = "#FFFFFF"; });
     const auto = T.cellAlign === "Auto";
     const base = auto ? "Centered" : (T.cellAlign || "Centered");
     tbl.horizontalAlignment = base;
@@ -433,6 +435,7 @@
       }
       let n = 0, quotesFixed = 0, capsFixed = 0;
       let blankAdded = 0, emptyRemoved = 0;
+      const gone = new Set();
       const Q = Object.assign({ minBlockWords: 40, removeMarks: true, attribution: "paren", mergeAttribution: true }, profile.quote || {});
       let lastQuote = -1;
       idx.forEach((j, k) => {
@@ -484,7 +487,7 @@
       // referensi ganda dihapus (IEEE: nomor & sitasi di badan artikel ikut disesuaikan)
       const dup = sec.kind === "references" ? await dedupeReferences(context, paras, infos, idx, range) : { removed: 0 };
       if (sec.kind === "references" && profile.layout && (profile.layout.removeEmptyParas || profile.layout.ensureBlankBeforeSection)) {
-        try { await tidyBlankLines(context, paras, infos, range, profile, hp, sec); } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
+        try { await tidyBlankLines(context, paras, infos, range, profile, hp, sec, new Set()); } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
       }
       if (sec.kind === "references") return { formatted: n, headings: 0, quotes: 0, tables: 0, tableErrors: 0, equations: 0, dupRemoved: dup.removed, dupList: dup.list || [], renumbered: dup.renumbered || 0, citations: dup.citations || 0 };
 
@@ -524,11 +527,31 @@
       // baris kosong: dibuang di dalam bagian, tepat satu sebelum judul bagian (bila profil memintanya)
       if (profile.layout && (profile.layout.removeEmptyParas || profile.layout.ensureBlankBeforeSection)) {
         try {
-          const r = await tidyBlankLines(context, paras, infos, range, profile, hp, sec);
+          const r = await tidyBlankLines(context, paras, infos, range, profile, hp, sec, gone);
           blankAdded = r.added; emptyRemoved = r.removed;
         } catch (e) { console.warn("baris kosong tidak dirapikan", e); }
       }
-      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, emptyRemoved, quotes: quotesFixed, tables: tablesDone, tableErrors,
+      // judul KAPITAL tambahan setelah bagian ini yang tidak ada di template (FUNDING, DATA AVAILABILITY STATEMENT, …):
+      // dirapikan seperti judul bagian + isi biasa, supaya tampilannya seragam dengan bagian penutup lain
+      let extraSections = 0;
+      if (profile.layout && profile.layout.formatExtraSections) {
+        const hi = heads.findIndex((h) => h.index === range.start);
+        for (let q = hi + 1; q > 0 && q < heads.length && !heads[q].key; q++) {
+          const h = heads[q], end = q + 1 < heads.length ? heads[q + 1].index : infos.length;
+          const xp = paras[h.index];
+          applyExisting(xp, { type: "section", sec: {} }, profile, infos[h.index].bold, infos[h.index].italic, infos[h.index].style);
+          for (let j = h.index + 1; j < end; j++) {
+            if (infos[j].inTable || !(infos[j].text || "").trim() || gone.has(j)) continue;
+            applyExisting(paras[j], { type: "body" }, profile, infos[j].bold, infos[j].italic, infos[j].style);
+          }
+          await context.sync();
+          try {
+            await tidyBlankLines(context, paras, infos, { start: h.index, end, nextIndex: q + 1 < heads.length ? heads[q + 1].index : -1 }, profile, xp, {}, gone);
+          } catch (e) { console.warn("baris kosong bagian tambahan tidak dirapikan", e); }
+          extraSections++;
+        }
+      }
+      return { formatted: n, headings: items.filter((i) => i && i.type === "heading").length, capsHeadings: capsFixed, blankAdded, emptyRemoved, extraSections, quotes: quotesFixed, tables: tablesDone, tableErrors,
         equations: eqRes.converted, inlineMath: eqRes.inline, autofitUnsupported, equationsOk: eqRes.alreadyOk, mathType: eqRes.mathType, equationErrors: eqRes.errors };
     });
   }
@@ -538,9 +561,10 @@
    *  - di dalam bagian dibuang (kecuali pemisah dua tabel dan paragraf terakhir dokumen);
    *  - sebelum judul bagian ini tepat satu (yang pertama dipertahankan; ditambah bila tidak ada).
    */
-  async function tidyBlankLines(context, paras, infos, range, profile, hp, sec) {
+  async function tidyBlankLines(context, paras, infos, range, profile, hp, sec, gone) {
     const L = profile.layout || {};
-    const blank = (j) => j >= 0 && j < infos.length && !infos[j].inTable && !(infos[j].text || "").replace(/[\s\u200b\u00a0]/g, "");
+    gone = gone || new Set(); // paragraf yang sudah dihapus pada panggilan sebelumnya (proxy tidak berlaku lagi)
+    const blank = (j) => j >= 0 && j < infos.length && !gone.has(j) && !infos[j].inTable && !(infos[j].text || "").replace(/[\s\u200b\u00a0]/g, "");
     // paragraf kosong sebelum judul ini
     const before = [];
     for (let j = range.start - 1; j >= 0 && blank(j); j--) before.unshift(j);
@@ -601,7 +625,7 @@
         p.leftIndent = 0; p.firstLineIndent = 0; p.rightIndent = 0;
       });
     }
-    del.sort((a, b) => b - a).forEach((j) => paras[j].delete());
+    del.sort((a, b) => b - a).forEach((j) => { paras[j].delete(); gone.add(j); });
     await context.sync();
     return { added, removed: del.length };
   }
@@ -1117,9 +1141,33 @@
         fps.load("items/text");
         await context.sync();
         const page = fps.items.filter((p) => /^\s*Page\s+\d+\s+of\s+\d+/i.test(p.text || ""));
-        page.forEach((p) => { p.font.bold = true; p.font.name = font; });
+        page.forEach((p) => { p.font.bold = true; p.font.name = font; if (H.pageSize) p.font.size = H.pageSize; });
         res.pageBold += page.length;
-        const ci = fps.items.findIndex((p) => /^\s*Correspondence\s+Author/i.test(p.text || ""));
+        const ci = fps.items.findIndex((p) => /^\s*Correspond(?:ence|ing)\s+Author/i.test(p.text || ""));
+        if (ci >= 0) {
+          // hanya satu baris kosong di atas "Correspondence Author" (template); kelebihannya membuat footer terlalu tinggi
+          const lead = [];
+          for (let k = ci - 1; k >= 0 && !(fps.items[k].text || "").trim(); k--) lead.push(k);
+          if (lead.length > 1) { lead.slice(1).forEach((k) => fps.items[k].delete()); res.footerBlanks = lead.length - 1; }
+          // label sesuai template: "Corresponding Author" -> "Correspondence Author"
+          if (H.correspondenceLabel && /^\s*Corresponding\s+Author/i.test(fps.items[ci].text || "")) {
+            const hit = fps.items[ci].search("Corresponding", { matchCase: true }).getFirstOrNullObject();
+            hit.load("isNullObject");
+            await context.sync();
+            if (!hit.isNullObject) { hit.insertText("Correspondence", "Replace"); res.labelFixed = true; }
+          }
+          // "To cite this article": nama jurnal italic seperti template
+          const cite = fps.items.find((p) => /^\s*To cite this article/i.test(p.text || ""));
+          const jn = profile.journal && profile.journal.name;
+          if (cite && jn && (cite.text || "").indexOf(jn) >= 0) {
+            const hits = cite.search(jn, { matchCase: true });
+            hits.load("items");
+            await context.sync();
+            hits.items.forEach((h) => { h.font.italic = true; });
+            res.citeItalic = hits.items.length;
+          }
+          await context.sync();
+        }
         if (ci >= 0 && H.firstFooterRule) {
           const R = H.firstFooterRule;
           const fox = ff.getOoxml();
@@ -1147,7 +1195,7 @@
             await context.sync();
             if (!extra.isNullObject && !(extra.text || "").trim()) {
               const prev = extra.getPreviousOrNullObject(); prev.load("text,isNullObject"); await context.sync();
-              if (!prev.isNullObject && /Correspondence/i.test(prev.text || "")) { extra.delete(); await context.sync(); }
+              if (!prev.isNullObject && /Correspond(?:ence|ing)/i.test(prev.text || "")) { extra.delete(); await context.sync(); }
             }
           }
           res.firstRule = true;

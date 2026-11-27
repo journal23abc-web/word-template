@@ -109,6 +109,18 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
+**v12.5 (VOICE):**
+- Tabel: warna latar sel (mis. judul kolom ungu muda) dihapus, seperti template yang tanpa warna; garis abu-abu antarbaris diganti garis gaya APA.
+- Footer halaman 1 diseragamkan dengan template:
+  - "Corresponding Author" diubah menjadi "Correspondence Author";
+  - hanya satu baris kosong di atasnya;
+  - nama jurnal di *To cite this article* italic;
+  - *Page N of M* Cambria 11 bold.
+
+**v12.4 (uji naskah Willie, revisi 2):**
+- Judul KAPITAL tambahan setelah bagian penutup yang tidak ada di template VOICE (mis. FUNDING, DECLARATION OF COMPETING INTEREST, DATA AVAILABILITY STATEMENT) kini diseragamkan: judul 12 pt bold tengah 0/6 pt dengan satu baris kosong di atasnya, isi 11 pt 6/6 pt.
+- Garis ungu footer halaman 1 juga dikenali untuk "Corresponding Author" (bukan hanya "Correspondence Author").
+
 **v12.3 (header & footer VOICE):**
 - **Header halaman 2 dst.** (ganjil dan genap) ditulis ulang seperti template:
   - nama jurnal Cambria 11 bold di tengah;
