@@ -118,7 +118,10 @@
       });
     }
     // warna latar sel (mis. judul kolom ungu muda) -> tanpa warna seperti template
-    if (T.clearShading) rows.forEach((r) => { r.shadingColor = "#FFFFFF"; });
+    if (T.clearShading) {
+      rows.forEach((r) => { r.shadingColor = "#FFFFFF"; });
+      if (t.cells) t.cells.forEach((cs) => cs.forEach((c) => { c.shadingColor = "#FFFFFF"; })); // juga per sel (warna yang dipasang per sel)
+    }
     const auto = T.cellAlign === "Auto";
     const base = auto ? "Centered" : (T.cellAlign || "Centered");
     tbl.horizontalAlignment = base;
@@ -164,6 +167,7 @@
       const cps = rows.map((r) => r.cells.items.map((c) => { const ps = c.body.paragraphs; ps.load("items"); return ps; }));
       await context.sync();
       t.grid = cps.map((row) => row.map((ps) => ps.items));
+      t.cells = rows.map((r) => r.cells.items);
     } catch (e) { console.warn("sel tabel tidak terbaca, pakai cara lama", e); t.grid = null; }
   }
 
@@ -813,7 +817,7 @@
     const f = E.paraFormat(it, profile);
     // gaya lain (Normal (Web), No Spacing, Heading 2, …) -> Normal seperti template; hanya bila bold paragraf seragam
     // (Normal (Web) membawa spasi otomatis 14 pt yang tidak bisa dimatikan lewat spaceBefore/After)
-    if (profile.layout && profile.layout.normalizeStyles && curStyle && curStyle !== "Normal" && (curBold === true || curBold === false) && it.type !== "equation") {
+    if (profile.layout && profile.layout.normalizeStyles && curStyle && curStyle !== "Normal" && (f.style || "Normal") === "Normal" && (curBold === true || curBold === false) && it.type !== "equation") {
       p.styleBuiltIn = "Normal";
       p.font.bold = curBold;
       if (curItalic === true || curItalic === false) p.font.italic = curItalic;

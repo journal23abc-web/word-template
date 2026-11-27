@@ -109,6 +109,29 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
+**v12.7:** warna tabel dihapus per baris dan per sel (warna yang dipasang langsung di sel juga hilang), untuk semua jurnal.
+
+**v12.6 — perbaikan umum untuk semua jurnal:**
+
+Perbaikan Rapikan yang bukan soal tampilan khas VOICE kini berlaku untuk **semua template** (AIEDS, JEPSI, VOICE, IJOBER, COMIT). Ukuran, spasi, dan perataan tetap mengikuti template masing-masing.
+- Baris kosong di dalam bagian dibuang. Tepat satu baris kosong disisakan sebelum judul bagian. Paragraf gambar, rumus, dan section break tetap, dan gambar dibuat di tengah.
+- Paragraf bergaya Normal (Web) / No Spacing / Heading dijadikan Normal (spasi otomatis ±14 pt hilang), kecuali bila template memang memakai gaya lain (mis. judul bagian IJOBER bergaya Heading 1).
+- Judul KAPITAL lain di dalam Introduction–Discussion menjadi sub-heading (huruf kalimat, akronim tetap).
+- Judul KAPITAL penutup yang tidak ada di template (FUNDING, DATA AVAILABILITY STATEMENT, …) diseragamkan dengan judul bagian template.
+- Tabel:
+  - warna latar sel dihapus;
+  - margin sel kiri/kanan standar Word;
+  - judul kolom bold dan perataan sel diterapkan per sel.
+- Abstrak ikut dirapikan oleh *Rapikan seluruh dokumen* (font, ukuran, perataan, label terstruktur bold).
+
+Tetap **khusus VOICE**:
+- garis ungu di atas judul dan judul artikel 14 pt 6/6;
+- header & footer halaman 1 dan 2 dst.;
+- latar ungu abstrak dan judul ABSTRACT biru;
+- perataan sel otomatis (angka di tengah, teks rata kiri-kanan) dan sel 6/6 pt;
+- catatan **p < .01 bold;
+- REFERENCES tanpa baris kosong di atasnya.
+
 **v12.5 (VOICE):**
 - Tabel: warna latar sel (mis. judul kolom ungu muda) dihapus, seperti template yang tanpa warna; garis abu-abu antarbaris diganti garis gaya APA.
 - Footer halaman 1 diseragamkan dengan template:

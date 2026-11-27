@@ -33,6 +33,11 @@
     layout: {
       insertMode: "section",  // 'section' = di akhir bagian; 'cursor' = di posisi kursor
       blankBeforeSection: true, // sisakan 1 baris kosong sebelum judul bagian berikutnya
+      // --- Rapikan (berlaku umum untuk semua jurnal; nilai format tetap dari tiap template) ---
+      ensureBlankBeforeSection: true, // tepat satu baris kosong sebelum judul bagian
+      removeEmptyParas: true,         // baris kosong di dalam bagian dibuang (gambar/objek/rumus tetap)
+      normalizeStyles: true,          // Normal (Web)/No Spacing/Heading 2… -> Normal bila template memakai Normal
+      formatExtraSections: true,      // judul KAPITAL penutup yang tidak ada di template (FUNDING, …) diseragamkan
     },
     sectionHeading: { style: "Normal", size: 12, bold: true, italic: false, caps: true, align: "Centered", before: 0, after: 6, line: 1 },
     h2:      { style: "Normal", size: 11, bold: true,  italic: false, align: "Justified", before: 3, after: 3, line: 1 },
@@ -42,6 +47,7 @@
     note:    { style: "Normal", size: 11, align: "Justified", labelItalic: false, before: 3, after: 4, line: 1 },
     abstract: {
       size: 10, align: "Left", before: 0, after: 0, line: 1, italic: false,
+      tidy: true,               // abstrak ikut "Rapikan seluruh dokumen"
       labelBold: true,          // label abstrak terstruktur (Purpose – …) dibuat bold
       sepBold: true,            // pemisah " – " ikut bold
       labelSep: " – ",          // pemisah label; kosong = pakai pemisah dari tempelan
@@ -57,7 +63,9 @@
     // Rumus: disisipkan sebagai persamaan Word asli (OMML). numbering: 'tab' (nomor rata kanan) | 'after' | 'native' (Word 365 "#") | 'none'
     equation: { align: "Centered", numbering: "tab", textWidthCm: 16.5, size: 11, before: 6, after: 6, autoConvert: true },
     // autoFit: 'content' (AutoFit to contents) | 'window' | 'none'; repeatHeader: judul kolom diulang tiap halaman
-    table:   { size: 10, headerBold: true, apaBorders: true, firstColLeft: true, cellAlign: "Centered", autoFit: "content", repeatHeader: true, align: "Centered" },
+    table:   { size: 10, headerBold: true, apaBorders: true, firstColLeft: true, cellAlign: "Centered", autoFit: "content", repeatHeader: true, align: "Centered",
+               clearShading: true,  // warna latar sel dihapus (tabel gaya APA tanpa warna)
+               cellPadLR: 5.4 },    // jarak teks ke garis sel kiri/kanan standar Word (0,19 cm)
     references: {
       style: "Normal", size: 11, align: "Justified", hangingCm: 1.27, before: 0, after: 6, line: 1,
       sort: false, autoItalic: true, linkDoi: true, stripNumbering: true,
@@ -72,6 +80,7 @@
       mergeBrokenLines: true,
       requireCapsSectionTitle: true,
       detectQuotes: true,
+      capsSubheadings: "sentence", // judul KAPITAL lain di dalam IMRAD -> sub-heading (huruf kalimat, akronim tetap)
     },
     sections: [
       { key: "abstract", title: "ABSTRACT", aliases: ["Abstract", "Abstrak"], kind: "abstract" },
@@ -136,14 +145,7 @@
     Object.assign(p.table, { size: 10, cellAlign: "Auto", headerAlign: "Centered", firstColLeft: false, cellBefore: 6, cellAfter: 6 });
     Object.assign(p.references, { before: 3, after: 3, line: 1, hangingCm: 1.27, autoItalic: true });
     Object.assign(p.abstract, { size: 10, align: "Justified", before: 0, after: 0, line: 1, labelSep: " – ", labelBold: true, sepBold: true, joinLabeled: "paragraphs",
-      color: "#000000", shading: "#CBC3E3", headingColor: "#2F5496", headingSize: 12, tidy: true });
-    p.detect.capsSubheadings = "sentence"; // judul KAPITAL lain di dalam IMRAD -> sub-heading (huruf kalimat)
-    p.layout.ensureBlankBeforeSection = true; // satu baris kosong sebelum judul bagian
-    p.layout.removeEmptyParas = true;         // baris kosong di dalam bagian dibuang (gambar/objek tetap)
-    p.layout.normalizeStyles = true;
-    p.layout.formatExtraSections = true;      // FUNDING, DATA AVAILABILITY STATEMENT, … (tidak ada di template) diseragamkan          // Normal (Web)/No Spacing/Heading 2 -> Normal seperti template
-    p.table.cellPadLR = 5.4;
-    p.table.clearShading = true;              // latar sel (judul kolom berwarna) dihapus: template tanpa warna                  // jarak teks ke garis sel kiri/kanan standar Word (0,19 cm)
+      color: "#000000", shading: "#CBC3E3", headingColor: "#2F5496", headingSize: 12 });
     p.rev = 12;                               // naikkan bila nilai bawaan VOICE berubah (profil tersimpan diperbarui)
     // garis ungu di atas judul artikel (Straight Connector, 2,25 pt, #7030A0, selebar teks)
     // garis berada 1,5 pt di bawah batas atas paragraf judul; spasi 6 pt sebelum judul membuat teks tidak menempel ke garis
