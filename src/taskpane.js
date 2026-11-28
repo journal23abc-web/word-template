@@ -102,7 +102,7 @@
     document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
       document.querySelectorAll(".tab").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false"); });
       $("#content").scrollTop = 0;
-      ["paste", "words", "check", "math", "template"].forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== b.dataset.tab));
+      ["gen", "paste", "words", "check", "math", "template"].forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== b.dataset.tab));
       if (b.dataset.tab === "words") recount();
       if (b.dataset.tab === "check") renderCheckSettings();
     }));
@@ -1146,6 +1146,348 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     renderLibrary();
   }
 
+  /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
+  const GEN_VER = "13.1";
+  const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
+  const TM2 = () => window.TplMeta;
+  const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");
+  function genBases() {
+    const D = window.TplDocgen;
+    const sk = (D && D.SKELETONS) || {};
+    const seen = new Set(), list = [];
+    E.PRESETS.forEach((pr) => { if (!seen.has(pr.base)) { seen.add(pr.base); list.push({ base: pr.base, name: pr.name, ready: !!sk[pr.base] }); } });
+    list.sort((a, b) => b.ready - a.ready);
+    return list;
+  }
+  function genProfile(base) {
+    const act = state.store.profiles[state.store.active];
+    if (act && act.base === base) return E.clone(act);
+    const own = Object.values(state.store.profiles).find((p) => p.base === base);
+    return E.clone(own || E.presetFor(base));
+  }
+  function genSrcName() {
+    if (!gen.useOpen && gen.file) return gen.file.name;
+    try { const u = Office.context.document.url; if (u) return decodeURIComponent(u.split(/[\\/]/).pop()); } catch (e) { /* */ }
+    return "naskah.docx";
+  }
+  function genOutName() { return `${genSrcName().replace(/\.docx?$/i, "")}_${($("#genJournal").value || "template").toUpperCase()}.docx`; }
+  function genRenderSrc() {
+    const open = gen.useOpen && state.inWord;
+    $("#genSrcName").textContent = open ? "dokumen yang sedang terbuka" : gen.file ? gen.file.name : "belum dipilih";
+    $("#genPick").textContent = open ? "pakai file .docx lain…" : gen.file ? "ganti file…" : "pilih file .docx…";
+    $("#genUseOpen").classList.toggle("hidden", !(state.inWord && !gen.useOpen));
+  }
+  /** isi dokumen yang sedang terbuka sebagai .docx (Office File API), cadangan: OOXML isi dokumen */
+  function readOpenDocx() {
+    return new Promise((resolve, reject) => {
+      if (!(window.Office && Office.context && Office.context.document && Office.context.document.getFileAsync)) return reject(new Error("File API tidak tersedia"));
+      Office.context.document.getFileAsync(Office.FileType.Compressed, { sliceSize: 4194304 }, (r) => {
+        if (r.status !== Office.AsyncResultStatus.Succeeded) return reject(r.error || new Error("gagal membaca dokumen"));
+        const f = r.value, n = f.sliceCount, parts = [];
+        let got = 0;
+        const next = (i) => f.getSliceAsync(i, (sr) => {
+          if (sr.status !== Office.AsyncResultStatus.Succeeded) { f.closeAsync(); return reject(sr.error || new Error("gagal membaca dokumen")); }
+          parts[i] = sr.value.data; got++;
+          if (got === n) {
+            f.closeAsync();
+            const total = parts.reduce((a, p) => a + p.length, 0), out = new Uint8Array(total);
+            let o = 0; parts.forEach((p) => { out.set(p, o); o += p.length; });
+            resolve(out);
+          } else next(i + 1);
+        });
+        next(0);
+      });
+    });
+  }
+  async function genSource() {
+    const D = window.TplDocgen;
+    if (!(gen.useOpen && state.inWord)) {
+      if (!gen.file) throw new Error("pilih file naskah .docx dulu");
+      return gen.file.arrayBuffer();
+    }
+    try { return await readOpenDocx(); }
+    catch (e) {
+      const flat = await Word.run(async (ctx) => { const x = ctx.document.body.getOoxml(); await ctx.sync(); return x.value; });
+      return D.fromFlatOpc(flat, window.JSZip);
+    }
+  }
+
+  /* --- formulir hasil cek --- */
+  function genFormFrom(meta) {
+    return {
+      title: meta.title || "",
+      authors: (meta.authors || []).map((a) => ({ name: a.name, aff: (a.aff || []).join(","), corresponding: !!a.corresponding })),
+      affiliations: (meta.affiliations || []).slice(),
+      email: meta.email || "",
+      keywords: (meta.keywords || []).join("; "),
+      abstract: absText(meta.abstract),
+      history: Object.assign({ received: "", revised: "", accepted: "" }, meta.history || {}),
+      editorial: { volume: "", number: "", year: "", pages: "", doi: "" },
+      sections: {},
+    };
+  }
+  /** status isian: naskah (terdeteksi, belum diubah) | manual (diubah/diisi) | contoh (kosong) */
+  function genStatus(key) {
+    const f = gen.form, d = genFormFrom(gen.a.meta);
+    const norm = (v) => JSON.stringify(v);
+    const val = { title: f.title.trim(), people: norm([f.authors.filter((a) => a.name.trim()), f.affiliations.filter((x) => x.trim())]), email: f.email.trim(), keywords: f.keywords.trim(), abstract: f.abstract.trim() }[key];
+    const det = { title: d.title.trim(), people: norm([d.authors, d.affiliations]), email: d.email.trim(), keywords: d.keywords.trim(), abstract: d.abstract.trim() }[key];
+    const empty = key === "people" ? !f.authors.some((a) => a.name.trim()) : !val;
+    if (empty) return "contoh";
+    return val === det ? "naskah" : "manual";
+  }
+  const CHIP = { naskah: ["ok", "terdeteksi"], manual: ["man", "diisi manual"], contoh: ["miss", "tidak ada"] };
+  const chip = (st) => `<span class="gchip ${CHIP[st][0]}">${CHIP[st][1]}</span>`;
+  function genRenderCheck() {
+    const host = $("#genCheckOut");
+    if (!gen.a) { host.innerHTML = ""; $("#genGoRow").classList.add("hidden"); return; }
+    const f = gen.form, TMm = TM2();
+    const absWords = TMm ? TMm.words(f.abstract) : 0;
+    const authorsRows = f.authors.map((a, i) => `
+      <div class="arow" data-i="${i}">
+        <input class="a-name" type="text" value="${esc(a.name)}" placeholder="Nama penulis" aria-label="Nama penulis ${i + 1}">
+        <input class="a-aff" type="text" value="${esc(a.aff)}" placeholder="1" title="Nomor afiliasi (mis. 1 atau 1,2)" aria-label="Nomor afiliasi">
+        <label class="a-cor" title="Penulis korespondensi"><input type="radio" name="gcorr" ${a.corresponding ? "checked" : ""}>*</label>
+        <button type="button" class="xbtn a-del" title="Hapus penulis">×</button>
+      </div>`).join("");
+    const affRows = f.affiliations.map((t, i) => `
+      <div class="frow" data-i="${i}"><span class="fnum">${i + 1}</span><input class="f-text" type="text" value="${esc(t)}" placeholder="Departemen, Institusi, Kota, Negara" aria-label="Afiliasi ${i + 1}"><button type="button" class="xbtn f-del" title="Hapus afiliasi">×</button></div>`).join("");
+    const secRows = gen.a.sections.map((sx) => {
+      const manual = (f.sections[sx.key] || "").trim();
+      const st = sx.found ? "naskah" : manual ? "manual" : "contoh";
+      const lbl = sx.found ? `<span class="gchip ok">${fmtN(sx.blocks)} paragraf</span>` : chip(st);
+      return `<div class="gitem sec-item ${sx.found ? "" : "open"}" data-key="${esc(sx.key)}">
+        <div class="ghead"><span class="gname">${esc(sx.title)}</span>${lbl}</div>
+        ${sx.found ? "" : `<textarea class="s-text" rows="3" placeholder="Bagian ini tidak ada di naskah. Tempel/ketik isinya di sini, atau kosongkan untuk memakai teks contoh.">${esc(f.sections[sx.key] || "")}</textarea>`}
+      </div>`;
+    }).join("");
+    const extras = gen.a.extras.length ? `<p class="hint">Bagian tambahan dari naskah (diletakkan sebelum REFERENCES): ${gen.a.extras.map((x) => esc(x.title)).join(", ")}.</p>` : "";
+    const nMissing = ["title", "people", "email", "abstract", "keywords"].filter((k) => genStatus(k) === "contoh").length + gen.a.sections.filter((x) => !x.found && !(f.sections[x.key] || "").trim()).length;
+    host.innerHTML = `
+      <div class="gsum ${nMissing ? "warn" : "ok"}">${nMissing ? `${nMissing} isian tidak ada di naskah — isi manual di bawah, atau biarkan kosong untuk memakai data contoh.` : "Semua isian template ditemukan di naskah."}</div>
+      <div class="ggroup">Halaman depan</div>
+      <div class="gitem" data-k="title"><div class="ghead"><span class="gname">Judul artikel</span>${chip(genStatus("title"))}</div>
+        <textarea id="gTitle" rows="3" placeholder="Judul artikel">${esc(f.title)}</textarea></div>
+      <div class="gitem" data-k="people"><div class="ghead"><span class="gname">Penulis &amp; afiliasi</span>${chip(genStatus("people"))}</div>
+        <div class="sublbl">Penulis <span class="muted">(nama · no. afiliasi · * korespondensi)</span></div>
+        <div id="gAuthors">${authorsRows || '<p class="hint m0">Belum ada penulis.</p>'}</div>
+        <button type="button" class="linkbtn" id="gAddAuthor">+ Tambah penulis</button>
+        <div class="sublbl">Afiliasi / instansi</div>
+        <div id="gAffs">${affRows || '<p class="hint m0">Belum ada afiliasi.</p>'}</div>
+        <button type="button" class="linkbtn" id="gAddAff">+ Tambah afiliasi</button>
+        <details class="gpaste" ${f.authors.length ? "" : "open"}><summary>Tempel daftar penulis &amp; instansi (dipisah otomatis)</summary>
+          <textarea id="gPeople" rows="4" placeholder="Satu baris per penulis atau instansi, mis.&#10;Ahmad Fauzi¹, Siti Rahma²*&#10;¹Universitas Negeri Makassar, Makassar, Indonesia&#10;²Kyoto University, Japan&#10;siti.rahma@email.com"></textarea>
+          <button type="button" class="btn small" id="gParse">Pisahkan nama &amp; instansi</button>
+        </details></div>
+      <div class="gitem" data-k="email"><div class="ghead"><span class="gname">E-mail korespondensi</span>${chip(genStatus("email"))}</div>
+        <input id="gEmail" type="email" value="${esc(f.email)}" placeholder="nama@institusi.ac.id"></div>
+      <div class="gitem" data-k="abstract"><div class="ghead"><span class="gname">Abstrak <span class="muted">${absWords ? fmtN(absWords) + " kata" : ""}</span></span>${chip(genStatus("abstract"))}</div>
+        <textarea id="gAbstract" rows="${f.abstract ? 5 : 3}" placeholder="Tempel abstrak di sini">${esc(f.abstract)}</textarea></div>
+      <div class="gitem" data-k="keywords"><div class="ghead"><span class="gname">Keywords</span>${chip(genStatus("keywords"))}</div>
+        <input id="gKeywords" type="text" value="${esc(f.keywords)}" placeholder="Kata kunci 1; Kata kunci 2; …"></div>
+      <div class="ggroup">Isi artikel</div>
+      ${secRows}
+      ${extras}
+      <details class="gitem gedit"><summary class="ghead"><span class="gname">Data redaksi <span class="muted">(tidak dicek)</span></span><span class="gchip">${f.history.received || f.history.accepted ? "sebagian dari naskah" : "data contoh"}</span></summary>
+        <p class="hint m0">Riwayat artikel, volume/nomor, halaman, dan DOI diisi redaksi. Kosong = data contoh. <i>To cite this article</i> disusun otomatis dari penulis dan judul.</p>
+        <div class="egrid">
+          <label>Received<input data-h="received" type="text" value="${esc(f.history.received)}" placeholder="January 14, 2026"></label>
+          <label>Revised<input data-h="revised" type="text" value="${esc(f.history.revised)}" placeholder="March 2, 2026"></label>
+          <label>Accepted<input data-h="accepted" type="text" value="${esc(f.history.accepted)}" placeholder="April 18, 2026"></label>
+          <label>Volume<input data-e="volume" type="text" value="${esc(f.editorial.volume)}" placeholder="dari header"></label>
+          <label>Nomor<input data-e="number" type="text" value="${esc(f.editorial.number)}" placeholder="dari header"></label>
+          <label>Tahun<input data-e="year" type="text" value="${esc(f.editorial.year)}" placeholder="dari header"></label>
+          <label>Halaman<input data-e="pages" type="text" value="${esc(f.editorial.pages)}" placeholder="1–15"></label>
+          <label class="wide">DOI<input data-e="doi" type="text" value="${esc(f.editorial.doi)}" placeholder="https://doi.org/…"></label>
+        </div>
+      </details>
+      <details class="gitem"><summary class="ghead"><span class="gname">Pemetaan judul naskah</span></summary>${gen.a.log.map((l) => `<p class="glog">${esc(l)}</p>`).join("")}</details>`;
+    $("#genGoRow").classList.remove("hidden");
+    genBindCheck();
+  }
+  function genRefreshChips() {
+    // perbarui label status tanpa merender ulang input yang sedang diketik
+    ["title", "people", "email", "abstract", "keywords"].forEach((k) => {
+      const el = $(`.gitem[data-k="${k}"] .gchip`);
+      if (el) { const st = genStatus(k); el.className = "gchip " + CHIP[st][0]; el.textContent = CHIP[st][1]; }
+    });
+    const aw = $('.gitem[data-k="abstract"] .gname .muted');
+    if (aw && TM2()) { const n = TM2().words(gen.form.abstract); aw.textContent = n ? fmtN(n) + " kata" : ""; }
+  }
+  function genBindCheck() {
+    const f = gen.form;
+    const on = (sel, ev, fn) => { const el = $(sel); if (el) el.addEventListener(ev, fn); };
+    on("#gTitle", "input", (e) => { f.title = e.target.value; genRefreshChips(); });
+    on("#gEmail", "input", (e) => { f.email = e.target.value; genRefreshChips(); });
+    on("#gAbstract", "input", (e) => { f.abstract = e.target.value; genRefreshChips(); });
+    on("#gKeywords", "input", (e) => { f.keywords = e.target.value; genRefreshChips(); });
+    document.querySelectorAll("#gAuthors .arow").forEach((row) => {
+      const a = f.authors[+row.dataset.i];
+      row.querySelector(".a-name").addEventListener("input", (e) => { a.name = e.target.value; genRefreshChips(); });
+      row.querySelector(".a-aff").addEventListener("input", (e) => { a.aff = e.target.value; genRefreshChips(); });
+      row.querySelector(".a-cor input").addEventListener("change", () => { f.authors.forEach((x) => (x.corresponding = x === a)); genRefreshChips(); });
+      row.querySelector(".a-del").addEventListener("click", () => { f.authors.splice(+row.dataset.i, 1); genRenderCheck(); });
+    });
+    document.querySelectorAll("#gAffs .frow").forEach((row) => {
+      const i = +row.dataset.i;
+      row.querySelector(".f-text").addEventListener("input", (e) => { f.affiliations[i] = e.target.value; genRefreshChips(); });
+      row.querySelector(".f-del").addEventListener("click", () => {
+        f.affiliations.splice(i, 1);
+        // nomor afiliasi penulis ikut bergeser
+        f.authors.forEach((a) => { a.aff = String(a.aff).split(/[,\s]+/).filter(Boolean).map(Number).filter((n) => n !== i + 1).map((n) => (n > i + 1 ? n - 1 : n)).join(","); });
+        genRenderCheck();
+      });
+    });
+    on("#gAddAuthor", "click", () => { f.authors.push({ name: "", aff: f.affiliations.length ? "1" : "", corresponding: !f.authors.length }); genRenderCheck(); const last = document.querySelectorAll("#gAuthors .a-name"); if (last.length) last[last.length - 1].focus(); });
+    on("#gAddAff", "click", () => { f.affiliations.push(""); genRenderCheck(); const last = document.querySelectorAll("#gAffs .f-text"); if (last.length) last[last.length - 1].focus(); });
+    on("#gParse", "click", () => {
+      const txt = $("#gPeople").value;
+      if (!txt.trim()) { toast("Tempel dulu baris penulis dan instansinya.", "err"); return; }
+      const r = TM2().parsePeopleText(txt);
+      if (!r.authors.length && !r.affiliations.length) { toast("Tidak ada nama atau instansi yang dikenali.", "err"); return; }
+      f.authors = r.authors.map((a) => ({ name: a.name, aff: a.aff.join(","), corresponding: a.corresponding }));
+      f.affiliations = r.affiliations;
+      if (r.email && !f.email.trim()) f.email = r.email;
+      genRenderCheck();
+      toast(`${r.authors.length} penulis dan ${r.affiliations.length} instansi dikenali.`, "ok");
+    });
+    document.querySelectorAll(".sec-item .s-text").forEach((ta) => ta.addEventListener("input", (e) => {
+      const key = ta.closest(".sec-item").dataset.key;
+      f.sections[key] = e.target.value;
+      const sx = gen.a.sections.find((x) => x.key === key);
+      const el = ta.closest(".sec-item").querySelector(".gchip");
+      const st = e.target.value.trim() ? "manual" : "contoh";
+      if (el && sx && !sx.found) { el.className = "gchip " + CHIP[st][0]; el.textContent = CHIP[st][1]; }
+    }));
+    document.querySelectorAll(".egrid input[data-h]").forEach((i) => i.addEventListener("input", (e) => { f.history[i.dataset.h] = e.target.value; }));
+    document.querySelectorAll(".egrid input[data-e]").forEach((i) => i.addEventListener("input", (e) => { f.editorial[i.dataset.e] = e.target.value; }));
+  }
+  /** formulir → meta untuk TplDocgen */
+  function genMetaFromForm() {
+    const f = gen.form, M = TM2();
+    const st = (k) => genStatus(k);
+    const src = {};
+    ["title", "email", "abstract", "keywords"].forEach((k) => { if (st(k) === "manual") src[k] = "manual"; });
+    if (st("people") === "manual") { src.authors = "manual"; src.affiliations = "manual"; }
+    const absSame = f.abstract.trim() === absText(gen.a.meta.abstract).trim();
+    return {
+      title: f.title.trim(),
+      authors: f.authors.filter((a) => a.name.trim()).map((a) => ({ name: a.name.trim(), aff: String(a.aff).split(/[,\s;]+/).map(Number).filter((n) => n > 0), corresponding: a.corresponding })),
+      affiliations: f.affiliations.map((x) => x.trim()).filter(Boolean),
+      email: f.email.trim(),
+      keywords: M ? M.splitKeywords(f.keywords) : f.keywords.split(/;/).map((x) => x.trim()).filter(Boolean),
+      abstract: absSame ? gen.a.meta.abstract : f.abstract.split(/\n\s*\n|\n/).map((t) => t.trim()).filter(Boolean).map((t) => [{ text: t }]),
+      history: { received: M ? M.normDate(f.history.received) : f.history.received, revised: M ? M.normDate(f.history.revised) : f.history.revised, accepted: M ? M.normDate(f.history.accepted) : f.history.accepted },
+      editorial: f.editorial,
+      src,
+    };
+  }
+
+  async function genCheck() {
+    const D = window.TplDocgen;
+    if (gen.busy) return;
+    if (!D || !window.JSZip || !TM2()) { toast("Modul templating belum termuat — muat ulang add-in.", "err"); return; }
+    if (!(gen.useOpen && state.inWord) && !gen.file) { toast("Buka naskah di Word, atau pilih file .docx.", "err"); return; }
+    gen.busy = true; setBusy(true);
+    const btn = $("#genCheck"); btn.textContent = "Memeriksa…";
+    $("#genResult").innerHTML = "";
+    $("#genCheckOut").innerHTML = '<p class="hint">Membaca naskah…</p>';
+    try {
+      const source = await genSource();
+      gen.a = await D.analyze({ source, profile: genProfile($("#genJournal").value), JSZip: window.JSZip });
+      gen.form = genFormFrom(gen.a.meta);
+      gen.result = null;
+      genRenderCheck();
+    } catch (e) {
+      gen.a = null;
+      $("#genCheckOut").innerHTML = `<p class="warnline">Gagal membaca naskah: ${esc(errMsg(e))}</p>`;
+      $("#genGoRow").classList.add("hidden");
+    } finally {
+      gen.busy = false; setBusy(false); btn.textContent = "Periksa ulang";
+    }
+  }
+
+  function genReport(r) {
+    const rp = r.report;
+    const stat = (n, l) => `<div class="gs"><b>${fmtN(n)}</b><span>${l}</span></div>`;
+    const NAMES = { title: "judul", authors: "penulis", affiliations: "afiliasi", email: "e-mail", abstract: "abstrak", keywords: "keywords" };
+    const sample = Object.keys(NAMES).filter((k) => rp.front[k] === "contoh").map((k) => NAMES[k]).concat(rp.missing);
+    const canOpen = state.inWord;
+    return `<div class="gen-ok">✓ Dokumen ${esc(r.journal)} dibuat</div>
+      <div class="gstats">${stat(rp.outline.length, "bagian")}${stat(rp.headings, "sub-heading")}${stat(rp.paragraphs, "paragraf")}${stat(rp.tables, "tabel")}${rp.figures ? stat(rp.figures, "gambar") : ""}${rp.equations ? stat(rp.equations, "rumus") : ""}${stat(rp.references, "referensi")}</div>
+      <div class="btnrow">
+        ${canOpen ? '<button class="btn primary" id="genOpen">Buka di Word</button>' : ""}
+        <button class="btn${canOpen ? "" : " primary"}" id="genSave">Unduh .docx</button>
+      </div>
+      <p class="hint">${sample.length ? `Masih memakai <b>data contoh</b>: ${esc(sample.join(", "))}` : "Semua isian halaman depan dari naskah/isian manual"}; data redaksi (riwayat artikel, volume/nomor, halaman, DOI)${rp.front.history === "naskah" ? " sebagian dari naskah" : " berupa data contoh"}. Periksa juga sub-heading dan tabel sebelum dikirim.</p>`;
+  }
+  async function genOpen() {
+    if (!gen.result || !needWord()) return;
+    try {
+      await Word.run(async (ctx) => { ctx.application.createDocument(gen.result.base64).open(); await ctx.sync(); });
+      toast("Dokumen baru dibuka di Word.", "ok");
+    } catch (e) { toast("Word tidak bisa membuka dokumen baru (" + errMsg(e) + "). Gunakan Unduh .docx.", "err", 7000); }
+  }
+  function genSave() {
+    if (!gen.result) return;
+    try {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(gen.result.blob);
+      a.download = genOutName();
+      document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+    } catch (e) { toast("Gagal mengunduh: " + errMsg(e), "err"); }
+  }
+  async function genRun() {
+    const D = window.TplDocgen;
+    if (!gen.a || gen.busy) return;
+    const base = $("#genJournal").value;
+    if (!D.SKELETONS[base]) { toast("Template ini belum tersedia untuk Templating.", "err"); return; }
+    gen.busy = true; setBusy(true);
+    const btn = $("#genRun"); btn.textContent = "Membuat…";
+    try {
+      const skRes = await fetch(D.SKELETONS[base] + "?v=" + GEN_VER);
+      if (!skRes.ok) throw new Error(`kerangka template tidak bisa dimuat (HTTP ${skRes.status})`);
+      const sk = await skRes.arrayBuffer();
+      const r = await D.generate({ analysis: gen.a.analysis, skeleton: sk, profile: genProfile(base), base, JSZip: window.JSZip, meta: genMetaFromForm(), manualSections: gen.form.sections });
+      const opt = { compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+      const [base64, blob] = await Promise.all([r.zip.generateAsync(Object.assign({ type: "base64" }, opt)), r.zip.generateAsync(Object.assign({ type: "blob" }, opt))]);
+      gen.result = { base64, blob, report: r.report, journal: ((E.presetFor(base) || {}).journal || {}).abbrev || base.toUpperCase() };
+      $("#genResult").innerHTML = genReport(gen.result);
+      const o = $("#genOpen"); if (o) o.addEventListener("click", genOpen);
+      $("#genSave").addEventListener("click", genSave);
+      if (state.inWord) await genOpen();
+      else toast("Dokumen siap — klik Unduh .docx.", "ok");
+      $("#genResult").scrollIntoView && $("#genResult").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    } catch (e) {
+      $("#genResult").innerHTML = `<p class="warnline">Gagal membuat dokumen: ${esc(errMsg(e))}</p>`;
+      toast("Gagal membuat dokumen: " + errMsg(e), "err", 7000);
+    } finally { gen.busy = false; setBusy(false); btn.textContent = "Buat dokumen Word"; }
+  }
+  function initGen() {
+    const sel = $("#genJournal");
+    sel.innerHTML = genBases().map((b) => `<option value="${esc(b.base)}"${b.ready ? "" : " disabled"}>${esc(b.name)}${b.ready ? "" : " — segera"}</option>`).join("");
+    const act = state.profile && state.profile.base;
+    if (act && window.TplDocgen && window.TplDocgen.SKELETONS[act]) sel.value = act;
+    gen.useOpen = state.inWord;
+    genRenderSrc();
+    $("#genPick").addEventListener("click", () => $("#genFile").click());
+    $("#genUseOpen").addEventListener("click", () => { gen.useOpen = true; gen.file = null; gen.a = null; genRenderSrc(); genRenderCheck(); genCheck(); });
+    $("#genFile").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      if (!/\.docx$/i.test(f.name)) { toast("Pilih file Word .docx (bukan .doc/.pdf).", "err"); return; }
+      gen.file = f; gen.useOpen = false; gen.a = null;
+      genRenderSrc(); genCheck();
+    });
+    sel.addEventListener("change", () => { gen.result = null; $("#genResult").innerHTML = ""; if (gen.a) genCheck(); });
+    $("#genCheck").addEventListener("click", genCheck);
+    $("#genRun").addEventListener("click", genRun);
+    // periksa otomatis saat tab dibuka pertama kali (di Word)
+    document.querySelector('.tab[data-tab="gen"]').addEventListener("click", () => { if (!gen.checkedOnce && state.inWord) { gen.checkedOnce = true; genCheck(); } });
+  }
+
   /* ---------------- start ---------------- */
   function boot(inWord) {
     state.inWord = inWord;
@@ -1153,7 +1495,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     $("#profileLabel").textContent = state.store.active;
     $("#notInWord").classList.toggle("hidden", inWord);
     state.open[state.profile.sections[0] && state.profile.sections[0].key] = true;
-    initTabs(); initMode(); initProfiles(); initMath(); initWhole();
+    initTabs(); initMode(); initProfiles(); initMath(); initWhole(); initGen();
     renderTemplate(); renderSections(); renderLimits(); renderCounts(null);
     $("#insertAll").addEventListener("click", () => doInsert(state.profile.sections.map((s) => s.key)));
     $("#undoLast").addEventListener("click", doUndo);
@@ -1177,6 +1519,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       if (inWord && !state.inWord) {
         state.inWord = true;
         $("#notInWord").classList.add("hidden");
+        if (!gen.file) { gen.useOpen = true; genRenderSrc(); }
         refreshScan().then(renderSections);
       }
     });
@@ -1188,4 +1531,5 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
 
   // untuk pengujian
   window.__tplState = state;
+  window.__tplGen = gen;
 })();

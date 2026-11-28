@@ -123,6 +123,9 @@
     Object.assign(p.references, sp, { hangingCm: 1.27 });
     Object.assign(p.abstract, { size: 9, align: "Justified", before: 0, after: 8, line: 1.08, labelSep: "", joinLabeled: "paragraphs" });
     p.sections.find((s) => s.key === "intro").aliases.push("Introduction and Literature Review");
+    // baris kosong seperti naskah copyedit JEPSI (Nasreen et al., 98–113): sebelum caption tabel, setelah tabel/catatan,
+    // di sekitar rumus, setelah caption gambar (dipakai fitur Templating)
+    p.layout.blankLines = { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true };
     return p;
   })();
 
@@ -1145,7 +1148,8 @@
 
     for (let idx = 0; idx < blocks.length; idx++) {
       const bl = blocks[idx];
-      if (bl.kind === "table") { items.push({ type: "table", rows: bl.rows, runs: [] }); continue; }
+      if (bl.kind === "table") { items.push({ type: "table", rows: bl.rows, rich: bl.rich, runs: [] }); continue; }
+      if (bl.kind === "figure") { items.push({ type: "figure", drawings: bl.drawings || [], runs: [] }); continue; }
       if (bl.math) { items.push({ type: "equation", runs: bl.runs, math: bl.math }); continue; }
       let runs = bl.runs;
       const text = plain(runs);
@@ -1503,6 +1507,11 @@
     if (it.type === "note") {
       const m = RE_NOTE.exec(plain(runs));
       if (profile.note.italic) runs.forEach((r) => (r.i = true)); // seluruh catatan miring
+      else if (m) { // catatan yang seluruhnya miring dari naskah -> isi tegak (APA: hanya label "Note." yang miring)
+        let all = 0, ital = 0;
+        runs.forEach((r) => { all += r.text.length; if (r.i) ital += r.text.length; });
+        if (all && ital / all >= 0.8) runs.forEach((r) => (r.i = false));
+      }
       if (m && profile.note.labelItalic) runs = patchRange(runs, 0, m[0].length, { i: true });
       if (m && profile.note.labelBold) runs = patchRange(runs, 0, m[0].replace(/\s+$/, "").length, { b: true });
       if (profile.note.sigBold && RE_SIGNOTE.test(plain(runs).trim())) runs.forEach((r) => (r.b = true));

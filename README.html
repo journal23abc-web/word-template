@@ -1,7 +1,8 @@
 <!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Template Paste</title><style>body{font-family:Segoe UI,system-ui,sans-serif;max-width:900px;margin:24px auto;padding:0 16px;line-height:1.55;color:#1d232b}code,pre{background:#f2f4f7;border-radius:4px}pre{padding:10px;overflow:auto}code{padding:1px 4px}table{border-collapse:collapse;font-size:14px}td,th{border:1px solid #dde1e6;padding:4px 8px;text-align:left}</style></head><body><h1>Template Paste — Add-in Word</h1>
 <p>Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Conclusion, References, …), lalu add-in menyesuaikan formatnya dengan template jurnal secara otomatis:</p>
 <ul>
-<li><strong>Tempel &amp; Rapikan</strong> (menu pertama) berisi tiga langkah berurutan: <strong>1. Tempel seluruh artikel</strong>, <strong>2. Rapikan seluruh dokumen</strong>, <strong>3. Tempel &amp; rapikan per bagian</strong></li>
+<li><strong>Templating</strong> (menu paling atas): buka naskah penulis di Word, lalu add-in <strong>membaca dokumen yang sedang terbuka</strong> (tanpa upload), <strong>memeriksa kelengkapannya</strong>, dan membuat <strong>dokumen Word baru berformat template</strong> (saat ini <strong>JEPSI</strong>). Naskah asli tidak diubah. Yang dicek: judul, penulis, afiliasi/instansi, e-mail korespondensi, abstrak, keywords, serta bagian INTRODUCTION, METHOD, RESULTS AND DISCUSSION, CONCLUSION, AUTHOR CONTRIBUTION STATEMENT, AI DISCLOSURE STATEMENT, dan REFERENCES. Isian yang ditemukan bisa diubah; yang tidak ada bisa diisi manual (daftar penulis &amp; instansi yang ditempel dipisah otomatis); bila tetap kosong, dipakai <strong>data contoh</strong>. Data redaksi (riwayat artikel, volume/nomor, halaman, DOI) tidak dicek: dipakai bila ada di naskah, selebihnya data contoh. <em>To cite this article</em> disusun otomatis (APA 7) dari penulis dan judul</li>
+<li><strong>Tempel &amp; Rapikan</strong> (menu kedua) berisi tiga langkah berurutan: <strong>1. Tempel seluruh artikel</strong>, <strong>2. Rapikan seluruh dokumen</strong>, <strong>3. Tempel &amp; rapikan per bagian</strong></li>
 <li><strong>Tempel seluruh artikel</strong>: salin seluruh naskah sekali (Ctrl+A, Ctrl+C), tempel sekali, dan isinya otomatis dipecah ke ABSTRACT, INTRODUCTION, METHOD, … REFERENCES menurut judul bagian (Heading 1, huruf KAPITAL; boleh bernomor seperti &quot;1. INTRODUCTION&quot; atau &quot;IV. METHOD&quot;). Judul, penulis, dan afiliasi di awal naskah dilewati; tabel halaman depan (Article info | Abstract) dibaca; RESULTS dan DISCUSSION yang terpisah digabung ke RESULTS AND DISCUSSION sebagai sub-heading; judul KAPITAL lain di badan artikel (mis. LITERATURE REVIEW) dijadikan sub-heading, sedangkan bagian penutup yang tidak ada di template (Conflict of Interest, Funding, Appendix, …) dilewati. Hasilnya bisa diperiksa dan diubah di kartu per bagian (langkah 3) sebelum disisipkan</li>
 <li><strong>Font, ukuran, perataan, spasi sebelum/sesudah, spasi baris</strong> untuk tiap jenis paragraf</li>
 <li><strong>Deteksi sub-heading otomatis</strong> (kalimat pendek tanpa titik, teks bold, heading dari Google Docs/ChatGPT, heading bernomor seperti <code>2.1</code>) → dibuat bold sesuai template. Di Results and Discussion, <em>Results</em> dan <em>Discussion</em> jadi tingkat 2, sub-judul di bawahnya tingkat 3</li>
@@ -77,6 +78,19 @@
 <li>Bila hasilnya tidak sesuai, klik <strong>Hapus sisipan terakhir</strong> (atau Ctrl+Z).</li>
 <li>Untuk <strong>mengganti</strong> isi suatu bagian: klik <strong>Hapus isi bagian ini di dokumen</strong> di kartu bagian itu, lalu tempel isi barunya. Judul bagian tidak ikut terhapus. Perhatikan bahwa <em>semua</em> isi di antara judul itu dan judul bagian berikutnya ikut terhapus, termasuk tabel, gambar, dan section break.</li>
 </ol>
+<p><strong>Templating (membuat dokumen berformat template dari naskah)</strong>:</p>
+<ol>
+<li>Buka naskah penulis di Word (mis. <em>003_Algorithmic_Social_Insulation_Revised.docx</em>), lalu klik <strong>Templating</strong> di menu kanan. Naskah langsung diperiksa. (Di luar Word, atau untuk naskah lain, klik <strong>pakai file .docx lain…</strong>.)</li>
+<li>Lihat hasil cek. Label <strong>terdeteksi</strong> = diambil dari naskah, <strong>diisi manual</strong> = Anda ubah/isi, <strong>tidak ada</strong> = akan memakai data contoh.<ul>
+<li><strong>Penulis &amp; afiliasi</strong>: tiap penulis punya nomor afiliasi (mis. <code>1</code> atau <code>1,2</code>) dan tanda * untuk penulis korespondensi. Bila tidak terdeteksi, buka <strong>Tempel daftar penulis &amp; instansi</strong>, tempel satu baris per penulis/instansi, lalu klik <strong>Pisahkan nama &amp; instansi</strong>. Nama orang dan instansi dibedakan dari kata seperti <em>University/Universitas/Department/Faculty/Institute</em> dan nama negara di akhir baris; angka/superskrip (¹ ²) dan tanda * ikut dibaca.</li>
+<li><strong>Bagian yang tidak ada</strong> (mis. AUTHOR CONTRIBUTION STATEMENT): ketik/tempel isinya di kotak yang muncul, atau kosongkan untuk memakai teks contoh (contribution statement memakai nama penulis asli).</li>
+<li><strong>Data redaksi</strong> (lipatan paling bawah): Received/Revised/Accepted, volume, nomor, tahun, halaman, DOI, bila sudah diketahui.</li>
+</ul>
+</li>
+<li>Klik <strong>Buat dokumen Word</strong>. Dokumen baru terbuka di Word (cadangan: <strong>Unduh .docx</strong>). Ringkasan menyebutkan isian mana yang masih berupa data contoh.</li>
+</ol>
+<p>Pola halaman depan yang dikenali: penulis dengan superskrip angka (Nama¹ … ¹Instansi), penulis dan instansi bergantian per baris, tabel penulis (nama di sel atas, instansi di sel bawahnya), afiliasi yang memuat e-mail/ORCID, tabel ARTICLE INFO / ABSTRACT, abstrak terstruktur (<em>Purpose – …</em>, label dibuat bold), keywords satu baris atau satu per baris, dan tanggal dalam berbagai format (mis. <em>Jun, 01 2026</em>, <em>25-06-2026</em>, <em>30.06.2026</em> → <em>June 1, 2026</em>).</p>
+<p>Aturan pemetaan: judul tingkat atas dikenali dari cara naskah menulis judul bagiannya (Heading 1, atau teks KAPITAL bold). Judul tingkat atas lain setelah METHOD masuk ke RESULTS AND DISCUSSION sebagai sub-heading; <em>Results</em> dan <em>Discussion</em> terpisah digabung ke RESULTS AND DISCUSSION; Appendix dilewati.</p>
 <p><strong>Mode &quot;Posisi kursor&quot;</strong>: isi disisipkan di posisi kursor, bukan di akhir bagian.</p>
 <p><strong>Gambar</strong> di tempelan diabaikan. Sisipkan gambar langsung di Word, lalu tempel caption-nya lewat add-in.</p>
 <p><strong>Tips akurasi deteksi</strong>: menyalin dari Word, Google Docs, atau ChatGPT paling akurat karena format bold/italic ikut terbawa. Untuk teks polos (Notepad/PDF), sub-heading dikenali dari ciri &quot;pendek, diawali huruf kapital, tanpa titik di akhir&quot;.</p>
@@ -86,6 +100,10 @@
 <pre><code>manifest.xml          definisi add-in (ganti YOUR-SITE)
 src/taskpane.html     panel
 src/taskpane.js       antarmuka
+src/docgen.js         Templating: naskah .docx -&gt; dokumen baru berformat template (tanpa Office.js)
+src/meta.js           Templating: baca halaman depan naskah (judul, penulis vs instansi, e-mail, abstrak, keywords, tanggal)
+src/templates/        kerangka template per jurnal (jepsi.docx: halaman depan berisi penanda {{TITLE}}, {{AUTHORS}}, … yang diisi add-in)
+src/vendor/jszip.min.js  pustaka ZIP (JSZip 3.10.1, MIT)
 src/engine.js         deteksi heading/referensi &amp; aturan format (tanpa Office.js)
 src/math.js           rumus: LaTeX/teks/MathML/OMML Word -&gt; persamaan Word (OMML), MathML, LaTeX
 src/word-ops.js       operasi ke dokumen Word (Office.js, WordApi 1.3+)
@@ -94,6 +112,8 @@ tests/                uji otomatis (Playwright)
 </code></pre>
 <p>Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur &quot;Hapus sisipan terakhir&quot; butuh WordApi 1.4 (Microsoft 365 / Word 2021).</p>
 <h2>6. Catatan versi</h2>
+<p><strong>v13.1:</strong> Templating membaca <strong>dokumen yang sedang terbuka</strong> (tidak perlu upload) dan <strong>memeriksa kelengkapan</strong> naskah lebih dulu: judul, penulis, afiliasi, e-mail, abstrak, keywords, dan semua bagian template. Data halaman depan diambil dari naskah (penulis dan instansi dipisah otomatis, termasuk dengan nama negara); yang tidak ada bisa diisi manual, dan baru memakai data contoh bila tetap kosong. <em>To cite this article</em> disusun otomatis.</p>
+<p><strong>v13.0:</strong> fitur baru <strong>Templating</strong> (menu paling atas): unggah naskah .docx → dokumen Word baru berformat template <strong>JEPSI</strong> (isi IMRAD, sub-heading, tabel, gambar, rumus, referensi; halaman depan berisi data contoh). Lebar kolom tabel mengikuti isi seperti AutoFit Word.</p>
 <p><strong>v12.7:</strong> warna tabel dihapus per baris dan per sel (warna yang dipasang langsung di sel juga hilang), untuk semua jurnal.</p>
 <p><strong>v12.6 — perbaikan umum untuk semua jurnal:</strong></p>
 <p>Perbaikan Rapikan yang bukan soal tampilan khas VOICE kini berlaku untuk <strong>semua template</strong> (AIEDS, JEPSI, VOICE, IJOBER, COMIT). Ukuran, spasi, dan perataan tetap mengikuti template masing-masing.</p>
