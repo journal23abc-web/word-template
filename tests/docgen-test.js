@@ -49,6 +49,39 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // IJOBER: naskah copyedit contoh (FIX1) dibuat ulang dari isinya sendiri + naskah lain
+  const skI = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.ijober));
+  const IJ = [
+    { file: process.env.IJ_FIX1 || "/home/claude/ij/fix1.docx", name: "IJOBER FIX1 (contoh)", refs: 43, tables: 7, figures: 1, links: 92,
+      authors: ["Donny Arif Kurniawan", "Driana Leniwati"], affLine: "1,2Universitas Muhammadiyah Malang, Malang, Indonesia", dates: "(Received: 30.06.2026; Revised: 10.08.2026; Accepted: 20.08.2026)",
+      heads: ["1.1 Hypothesis Development", "2.6 Qualitative Method", "3.5 Qualitative Findings", "3.6 Discussion"], notNumbered: ["Theme 1: Three-Lines-of-Defense Risk Governance (supports H1)"] },
+    { file: process.env.IJ_V4 || "/home/claude/ij/v4.docx", name: "IJOBER v4 (Raspati et al.)", refs: 85, tables: 11, figures: 2, links: 271,
+      authors: ["Galih Raspati", "Ce Gunawan", "Yuyun Yuniati"], affLine: "1Management Study Program, Faculty of Economics and Business, Universitas Sains Indonesia, Bekasi, West Java, Indonesia",
+      heads: ["1.2 Direct Effects (H1–H6)", "3.1 Results", "3.2 Discussion"], notNumbered: ["Respondent Profile"] },
+  ];
+  for (const c of IJ) {
+    if (!fs.existsSync(c.file)) { console.log("lewati", c.name); continue; }
+    try {
+      const r = await G.generate({ source: fs.readFileSync(c.file), skeleton: skI, profile: E.presetFor("ijober"), JSZip, base: "ijober" });
+      const rp = r.report;
+      assert.strictEqual(rp.references, c.refs, "jumlah referensi");
+      assert.strictEqual(rp.tables, c.tables, "jumlah tabel");
+      assert.strictEqual(rp.figures, c.figures, "jumlah gambar");
+      assert.ok(rp.citations.links >= c.links, `tautan sitasi ${rp.citations.links} < ${c.links}`);
+      assert.deepStrictEqual(rp.meta.authors.map((a) => a.name), c.authors, "penulis");
+      const doc = await r.zip.file("word/document.xml").async("string");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
+      assert.ok(paras.includes(c.affLine), "baris afiliasi IJOBER: " + c.affLine);
+      if (c.dates) assert.ok(paras.includes(c.dates), "baris tanggal IJOBER");
+      c.heads.forEach((h) => assert.ok(paras.includes(h), "sub-heading bernomor: " + h));
+      c.notNumbered.forEach((h) => assert.ok(paras.includes(h), "sub-heading tanpa nomor: " + h));
+      assert.ok(!/\{\{[A-Z]+\}\}/.test(doc), "penanda {{…}} masih ada");
+      const bms = [...doc.matchAll(/<w:bookmarkStart [^>]*w:name="([^"]+)"/g)].map((m) => m[1]);
+      assert.strictEqual(new Set(bms).size, bms.length, "bookmark ganda");
+      [...doc.matchAll(/w:anchor="([^"]+)"/g)].forEach((m) => assert.ok(bms.includes(m[1]), "tautan tanpa bookmark: " + m[1]));
+      console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ").slice(0, 2).join(" ") + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
+    } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
+  }
   try {
     const f = path.join(dir, "m.docx");
     const r = await G.generate({ source: fs.readFileSync(f), skeleton: sk, profile: E.presetFor("jepsi"), JSZip, base: "jepsi", meta: {}, manualSections: { ai: "We used no AI tools." } });

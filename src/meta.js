@@ -178,7 +178,22 @@
     s = clean(s).replace(/^(keywords?|key\s*words|kata\s+kunci)\s*[:.–—-]?\s*/i, "").replace(/[.;,\s]+$/, "");
     if (!s) return [];
     const parts = /;/.test(s) ? s.split(/\s*;\s*/) : /,/.test(s) ? s.split(/\s*,\s*/) : s.split(/\s{2,}|\s*[•·|]\s*/);
-    return parts.map((x) => x.replace(/^[.;,\s]+|[.;,\s]+$/g, "")).filter(Boolean).map((x) => x[0].toUpperCase() + x.slice(1));
+    return parts.map((x) => x.replace(/^[.;,\s]+|[.;,\s]+$/g, "")).filter(Boolean); // huruf besar/kecil mengikuti naskah; gaya jurnal diterapkan saat dokumen dibuat
+  }
+
+  /** angka superskrip Unicode ("Raspati¹*", "¹ Faculty …") → run superskrip biasa, agar dibaca seperti format Word */
+  const SUPMAP = { "⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "˒": ",", "⁺": "" };
+  function supDigits(runs) {
+    if (!(runs || []).some((r) => /[⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(r.text || ""))) return runs;
+    const out = [];
+    runs.forEach((r) => {
+      String(r.text || "").split(/([⁰¹²³⁴⁵⁶⁷⁸⁹˒]+)/).forEach((part, k) => {
+        if (!part) return;
+        if (k % 2) out.push(Object.assign({}, r, { text: part.replace(/./g, (c) => SUPMAP[c] || c), sup: true }));
+        else out.push(Object.assign({}, r, { text: part }));
+      });
+    });
+    return out;
   }
 
   /* ---------------- baca halaman depan ---------------- */
@@ -188,7 +203,7 @@
    */
   function extractMeta(map) {
     const lines = [];
-    const push = (runs, pos) => { const t = runsText(runs); if (t) lines.push({ runs, text: t, pos }); };
+    const push = (runs, pos) => { runs = supDigits(runs); const t = runsText(runs); if (t) lines.push({ runs, text: t, pos }); };
     (map.front || []).forEach((b, bi) => {
       if (b.kind === "p") push(b.runs, { b: bi });
       else if (b.kind === "table") (b.rich || []).forEach((row, r) => { let c0 = 0; row.forEach((c) => { (c.paras || []).forEach((ps, pi) => push(ps, { b: bi, r, c: c0, p: pi, cell: bi + ":" + r + ":" + c0 })); c0 += c.span || 1; }); });

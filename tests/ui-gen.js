@@ -3,7 +3,7 @@
 const { chromium } = require("playwright");
 const http = require("http"), fs = require("fs"), path = require("path");
 const root = path.join(__dirname, "../src");
-const [src, out, shot] = process.argv.slice(2);
+const [src, out, shot, journal] = process.argv.slice(2);
 const srv = http.createServer((req, res) => {
   const f = path.join(root, decodeURIComponent(req.url.split("?")[0]));
   if (!f.startsWith(root) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
@@ -34,19 +34,22 @@ const srv = http.createServer((req, res) => {
   await page.waitForFunction(() => window.__tplGen && document.querySelector("#genJournal").options.length > 0);
   await page.click('.tab[data-tab="gen"]');
   await page.waitForSelector('.gitem[data-k="title"]', { timeout: 30000 });
+  if (journal) { await page.selectOption("#genJournal", journal); await page.waitForTimeout(300); await page.waitForSelector('.gitem[data-k="title"]', { timeout: 30000 }); }
+  console.log("jurnal:", await page.$eval("#genJournal", (s) => s.value), "| pilihan:", JSON.stringify(await page.$$eval("#genJournal option", (o) => o.map((x) => x.value + (x.disabled ? "(segera)" : "")))));
   const chips = await page.$$eval(".gitem .ghead", (h) => h.map((x) => x.textContent.replace(/\s+/g, " ").trim()));
   console.log("hasil cek:\n  " + chips.join("\n  "));
   console.log("ringkasan:", await page.textContent(".gsum"));
   // isi manual satu bagian yang tidak ada
   const ta = await page.$('.sec-item[data-key="contrib"] .s-text');
   if (ta) { await ta.fill("Umar Garba: Conceptualization, Writing – original draft. Philip Abayomi Olorunfemi: Supervision, Writing – review & editing."); }
-  console.log("contrib setelah diisi:", await page.textContent('.sec-item[data-key="contrib"] .gchip'));
+  if (ta) console.log("contrib setelah diisi:", await page.textContent('.sec-item[data-key="contrib"] .gchip'));
   if (shot) await page.screenshot({ path: shot, fullPage: true });
   await page.click("#genRun");
   await page.waitForFunction(() => window.__opened, null, { timeout: 60000 });
   fs.writeFileSync(out, Buffer.from(await page.evaluate(() => window.__opened), "base64"));
   console.log("dokumen dibuka:", fs.statSync(out).size, "byte");
   console.log("laporan:", (await page.textContent("#genResult .hint")).trim());
+  const cs = await page.$("#genResult details .gchip"); if (cs) console.log("tautan:", await cs.textContent());
   // tempel daftar penulis & instansi → dipisah otomatis
   await page.click(".gpaste summary");
   await page.fill("#gPeople", "Ahmad Fauzi¹, Siti Rahma²*\n¹Universitas Negeri Makassar, Makassar, Indonesia\n²Kyoto University, Japan");

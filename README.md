@@ -2,7 +2,7 @@
 
 Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Conclusion, References, …), lalu add-in menyesuaikan formatnya dengan template jurnal secara otomatis:
 
-- **Templating** (menu paling atas): buka naskah penulis di Word, lalu add-in **membaca dokumen yang sedang terbuka** (tanpa upload), **memeriksa kelengkapannya**, dan membuat **dokumen Word baru berformat template** (saat ini **JEPSI**). Naskah asli tidak diubah. Yang dicek: judul, penulis, afiliasi/instansi, e-mail korespondensi, abstrak, keywords, serta bagian INTRODUCTION, METHOD, RESULTS AND DISCUSSION, CONCLUSION, AUTHOR CONTRIBUTION STATEMENT, AI DISCLOSURE STATEMENT, dan REFERENCES. Isian yang ditemukan bisa diubah; yang tidak ada bisa diisi manual (daftar penulis & instansi yang ditempel dipisah otomatis); bila tetap kosong, dipakai **data contoh**. Data redaksi (riwayat artikel, volume/nomor, halaman, DOI) tidak dicek: dipakai bila ada di naskah, selebihnya data contoh. *To cite this article* disusun otomatis (APA 7) dari penulis dan judul
+- **Templating** (menu paling atas): buka naskah penulis di Word, lalu add-in **membaca dokumen yang sedang terbuka** (tanpa upload), **memeriksa kelengkapannya**, dan membuat **dokumen Word baru berformat template** (saat ini **JEPSI** dan **IJOBER**). Naskah asli tidak diubah. Yang dicek: judul, penulis, afiliasi/instansi, e-mail korespondensi, abstrak, keywords, serta bagian INTRODUCTION, METHOD, RESULTS AND DISCUSSION, CONCLUSION, AUTHOR CONTRIBUTION STATEMENT, AI DISCLOSURE STATEMENT, dan REFERENCES. Isian yang ditemukan bisa diubah; yang tidak ada bisa diisi manual (daftar penulis & instansi yang ditempel dipisah otomatis); bila tetap kosong, dipakai **data contoh**. Data redaksi (riwayat artikel, volume/nomor, halaman, DOI) tidak dicek: dipakai bila ada di naskah, selebihnya data contoh. *To cite this article* disusun otomatis (APA 7) dari penulis dan judul
 - **Tempel & Rapikan** (menu kedua) berisi tiga langkah berurutan: **1. Tempel seluruh artikel**, **2. Rapikan seluruh dokumen**, **3. Tempel & rapikan per bagian**
 - **Tempel seluruh artikel**: salin seluruh naskah sekali (Ctrl+A, Ctrl+C), tempel sekali, dan isinya otomatis dipecah ke ABSTRACT, INTRODUCTION, METHOD, … REFERENCES menurut judul bagian (Heading 1, huruf KAPITAL; boleh bernomor seperti "1. INTRODUCTION" atau "IV. METHOD"). Judul, penulis, dan afiliasi di awal naskah dilewati; tabel halaman depan (Article info | Abstract) dibaca; RESULTS dan DISCUSSION yang terpisah digabung ke RESULTS AND DISCUSSION sebagai sub-heading; judul KAPITAL lain di badan artikel (mis. LITERATURE REVIEW) dijadikan sub-heading, sedangkan bagian penutup yang tidak ada di template (Conflict of Interest, Funding, Appendix, …) dilewati. Hasilnya bisa diperiksa dan diubah di kartu per bagian (langkah 3) sebelum disisipkan
 - **Font, ukuran, perataan, spasi sebelum/sesudah, spasi baris** untuk tiap jenis paragraf
@@ -84,12 +84,16 @@ Setelah terpasang, tombol **Template Paste** muncul di tab **Home**.
 7. Untuk **mengganti** isi suatu bagian: klik **Hapus isi bagian ini di dokumen** di kartu bagian itu, lalu tempel isi barunya. Judul bagian tidak ikut terhapus. Perhatikan bahwa *semua* isi di antara judul itu dan judul bagian berikutnya ikut terhapus, termasuk tabel, gambar, dan section break.
 
 **Templating (membuat dokumen berformat template dari naskah)**:
-1. Buka naskah penulis di Word (mis. *003_Algorithmic_Social_Insulation_Revised.docx*), lalu klik **Templating** di menu kanan. Naskah langsung diperiksa. (Di luar Word, atau untuk naskah lain, klik **pakai file .docx lain…**.)
+1. Buka naskah penulis di Word (mis. *003_Algorithmic_Social_Insulation_Revised.docx*), lalu klik **Templating** di menu kanan dan pilih template (**JEPSI** atau **IJOBER**). Naskah langsung diperiksa. (Di luar Word, atau untuk naskah lain, klik **pakai file .docx lain…**.)
 2. Lihat hasil cek. Label **terdeteksi** = diambil dari naskah, **diisi manual** = Anda ubah/isi, **tidak ada** = akan memakai data contoh.
    - **Penulis & afiliasi**: tiap penulis punya nomor afiliasi (mis. `1` atau `1,2`) dan tanda * untuk penulis korespondensi. Bila tidak terdeteksi, buka **Tempel daftar penulis & instansi**, tempel satu baris per penulis/instansi, lalu klik **Pisahkan nama & instansi**. Nama orang dan instansi dibedakan dari kata seperti *University/Universitas/Department/Faculty/Institute* dan nama negara di akhir baris; angka/superskrip (¹ ²) dan tanda * ikut dibaca.
    - **Bagian yang tidak ada** (mis. AUTHOR CONTRIBUTION STATEMENT): ketik/tempel isinya di kotak yang muncul, atau kosongkan untuk memakai teks contoh (contribution statement memakai nama penulis asli).
    - **Data redaksi** (lipatan paling bawah): Received/Revised/Accepted, volume, nomor, tahun, halaman, DOI, bila sudah diketahui.
 3. Klik **Buat dokumen Word**. Dokumen baru terbuka di Word (cadangan: **Unduh .docx**). Ringkasan menyebutkan isian mana yang masih berupa data contoh.
+
+**IJOBER** (mengacu naskah copyedit *Copyediting IJOBER FIX1*, Kurniawan & Leniwati 2026): judul 14 pt, penulis bernomor urut (*Nama\*¹, Nama²*), afiliasi dikelompokkan dengan nomor penulisnya (*¹˒²Universitas …*), *\*e-mail* bertaut, tanggal *(Received: dd.mm.yyyy; Revised: …; Accepted: …)*, abstrak 10 pt, *Keywords* satu baris. Judul bagian bernomor (*1. INTRODUCTION* … *4. CONCLUSIONS AND SUGGESTION*, *REFERENCES*); sub-heading tingkat 2 diberi nomor ulang *2.1, 2.2 …* mengikuti bagiannya (bagian naskah yang digabung, mis. *Results* dan *Discussion*, menjadi *3.1*, *3.2* dengan sub-heading di bawahnya tanpa nomor); isi 11 pt spasi 3/3; tabel 10 pt bergaris atas–bawah; rumus berupa teks rata tengah tebal; kutipan wawancara menjorok 1 cm.
+
+**Bookmark & tautan sitasi** (JEPSI dan IJOBER, seperti naskah copyedit): setiap entri daftar pustaka diberi bookmark (*NamaTahun*, mis. *Kotb2020*), judul tabel/gambar *figtbl_tbl_1* / *figtbl_fig_1*; sitasi di teks — *(Kotb et al., 2020)*, *Turetken et al. (2020)*, *Kellett, Humphrey, & Sleeth (2006)*, *(IIA, 2020)* — serta sebutan *Table 1* / *Figure 1* ditautkan (biru) ke bookmark tersebut. Ringkasan hasil menyebutkan referensi yang tidak dikutip di teks dan sitasi yang tidak punya pasangan di daftar pustaka.
 
 Pola halaman depan yang dikenali: penulis dengan superskrip angka (Nama¹ … ¹Instansi), penulis dan instansi bergantian per baris, tabel penulis (nama di sel atas, instansi di sel bawahnya), afiliasi yang memuat e-mail/ORCID, tabel ARTICLE INFO / ABSTRACT, abstrak terstruktur (*Purpose – …*, label dibuat bold), keywords satu baris atau satu per baris, dan tanggal dalam berbagai format (mis. *Jun, 01 2026*, *25-06-2026*, *30.06.2026* → *June 1, 2026*).
 
@@ -113,7 +117,7 @@ src/taskpane.html     panel
 src/taskpane.js       antarmuka
 src/docgen.js         Templating: naskah .docx -> dokumen baru berformat template (tanpa Office.js)
 src/meta.js           Templating: baca halaman depan naskah (judul, penulis vs instansi, e-mail, abstrak, keywords, tanggal)
-src/templates/        kerangka template per jurnal (jepsi.docx: halaman depan berisi penanda {{TITLE}}, {{AUTHORS}}, … yang diisi add-in)
+src/templates/        kerangka template per jurnal (jepsi.docx, ijober.docx: halaman depan berisi penanda {{TITLE}}, {{AUTHORS}}, … yang diisi add-in)
 src/vendor/jszip.min.js  pustaka ZIP (JSZip 3.10.1, MIT)
 src/engine.js         deteksi heading/referensi & aturan format (tanpa Office.js)
 src/math.js           rumus: LaTeX/teks/MathML/OMML Word -> persamaan Word (OMML), MathML, LaTeX
@@ -125,6 +129,8 @@ tests/                uji otomatis (Playwright)
 Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus sisipan terakhir" butuh WordApi 1.4 (Microsoft 365 / Word 2021).
 
 ## 6. Catatan versi
+
+**v13.2:** Templating **IJOBER** (mengacu *Copyediting IJOBER FIX1*): halaman depan gaya IJOBER, judul bagian & sub-heading bernomor, rumus teks, kutipan wawancara. **Bookmark & tautan sitasi** otomatis untuk JEPSI dan IJOBER (sitasi → entri daftar pustaka, *Table/Figure N* → judul tabel/gambar). Pembacaan penulis dengan angka superskrip Unicode (*Raspati¹\**). Kolom tabel pendek tidak lagi terpotong.
 
 **v13.1:** Templating membaca **dokumen yang sedang terbuka** (tidak perlu upload) dan **memeriksa kelengkapan** naskah lebih dulu: judul, penulis, afiliasi, e-mail, abstrak, keywords, dan semua bagian template. Data halaman depan diambil dari naskah (penulis dan instansi dipisah otomatis, termasuk dengan nama negara); yang tidak ada bisa diisi manual, dan baru memakai data contoh bila tetap kosong. *To cite this article* disusun otomatis.
 

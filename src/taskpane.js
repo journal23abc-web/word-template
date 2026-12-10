@@ -1147,7 +1147,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
-  const GEN_VER = "13.1";
+  const GEN_VER = "13.2";
   const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
   const TM2 = () => window.TplMeta;
   const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");
@@ -1261,6 +1261,8 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
         ${sx.found ? "" : `<textarea class="s-text" rows="3" placeholder="Bagian ini tidak ada di naskah. Tempel/ketik isinya di sini, atau kosongkan untuk memakai teks contoh.">${esc(f.sections[sx.key] || "")}</textarea>`}
       </div>`;
     }).join("");
+    const jinfo = ((window.TplDocgen && window.TplDocgen.JOURNAL_INFO) || {})[$("#genJournal").value] || {};
+    const cite = (jinfo.front || "jepsi") === "jepsi";
     const extras = gen.a.extras.length ? `<p class="hint">Bagian tambahan dari naskah (diletakkan sebelum REFERENCES): ${gen.a.extras.map((x) => esc(x.title)).join(", ")}.</p>` : "";
     const nMissing = ["title", "people", "email", "abstract", "keywords"].filter((k) => genStatus(k) === "contoh").length + gen.a.sections.filter((x) => !x.found && !(f.sections[x.key] || "").trim()).length;
     host.innerHTML = `
@@ -1289,16 +1291,18 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       ${secRows}
       ${extras}
       <details class="gitem gedit"><summary class="ghead"><span class="gname">Data redaksi <span class="muted">(tidak dicek)</span></span><span class="gchip">${f.history.received || f.history.accepted ? "sebagian dari naskah" : "data contoh"}</span></summary>
-        <p class="hint m0">Riwayat artikel, volume/nomor, halaman, dan DOI diisi redaksi. Kosong = data contoh. <i>To cite this article</i> disusun otomatis dari penulis dan judul.</p>
+        ${cite
+          ? '<p class="hint m0">Riwayat artikel, volume/nomor, halaman, dan DOI diisi redaksi. Kosong = data contoh. <i>To cite this article</i> disusun otomatis dari penulis dan judul.</p>'
+          : '<p class="hint m0">Tanggal Received/Revised/Accepted diisi redaksi (ditulis dd.mm.yyyy). Kosong = data contoh.</p>'}
         <div class="egrid">
-          <label>Received<input data-h="received" type="text" value="${esc(f.history.received)}" placeholder="January 14, 2026"></label>
-          <label>Revised<input data-h="revised" type="text" value="${esc(f.history.revised)}" placeholder="March 2, 2026"></label>
-          <label>Accepted<input data-h="accepted" type="text" value="${esc(f.history.accepted)}" placeholder="April 18, 2026"></label>
-          <label>Volume<input data-e="volume" type="text" value="${esc(f.editorial.volume)}" placeholder="dari header"></label>
+          <label>Received<input data-h="received" type="text" value="${esc(f.history.received)}" placeholder="${cite ? "January 14, 2026" : "14.01.2026"}"></label>
+          <label>Revised<input data-h="revised" type="text" value="${esc(f.history.revised)}" placeholder="${cite ? "March 2, 2026" : "02.03.2026"}"></label>
+          <label>Accepted<input data-h="accepted" type="text" value="${esc(f.history.accepted)}" placeholder="${cite ? "April 18, 2026" : "18.04.2026"}"></label>
+          ${cite ? `<label>Volume<input data-e="volume" type="text" value="${esc(f.editorial.volume)}" placeholder="dari header"></label>
           <label>Nomor<input data-e="number" type="text" value="${esc(f.editorial.number)}" placeholder="dari header"></label>
           <label>Tahun<input data-e="year" type="text" value="${esc(f.editorial.year)}" placeholder="dari header"></label>
           <label>Halaman<input data-e="pages" type="text" value="${esc(f.editorial.pages)}" placeholder="1–15"></label>
-          <label class="wide">DOI<input data-e="doi" type="text" value="${esc(f.editorial.doi)}" placeholder="https://doi.org/…"></label>
+          <label class="wide">DOI<input data-e="doi" type="text" value="${esc(f.editorial.doi)}" placeholder="https://doi.org/…"></label>` : ""}
         </div>
       </details>
       <details class="gitem"><summary class="ghead"><span class="gname">Pemetaan judul naskah</span></summary>${gen.a.log.map((l) => `<p class="glog">${esc(l)}</p>`).join("")}</details>`;
@@ -1419,7 +1423,12 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
         ${canOpen ? '<button class="btn primary" id="genOpen">Buka di Word</button>' : ""}
         <button class="btn${canOpen ? "" : " primary"}" id="genSave">Unduh .docx</button>
       </div>
-      <p class="hint">${sample.length ? `Masih memakai <b>data contoh</b>: ${esc(sample.join(", "))}` : "Semua isian halaman depan dari naskah/isian manual"}; data redaksi (riwayat artikel, volume/nomor, halaman, DOI)${rp.front.history === "naskah" ? " sebagian dari naskah" : " berupa data contoh"}. Periksa juga sub-heading dan tabel sebelum dikirim.</p>`;
+      <p class="hint">${sample.length ? `Masih memakai <b>data contoh</b>: ${esc(sample.join(", "))}` : "Semua isian halaman depan dari naskah/isian manual"}; data redaksi (${r.cite ? "riwayat artikel, volume/nomor, halaman, DOI" : "tanggal Received/Revised/Accepted"})${rp.front.history === "naskah" ? " sebagian dari naskah" : " berupa data contoh"}. Periksa juga sub-heading dan tabel sebelum dikirim.</p>
+      ${rp.citations ? `<details class="gitem"><summary class="ghead"><span class="gname">Bookmark &amp; tautan sitasi</span><span class="gchip ${rp.citations.uncited.length || rp.citations.unmatched.length ? "miss" : "ok"}">${fmtN(rp.citations.links)} tautan</span></summary>
+        <p class="hint m0">Sitasi di teks dan sebutan Tabel/Gambar ditautkan (biru) ke bookmark entri daftar pustaka dan judul tabel/gambar, seperti naskah copyedit. ${fmtN(rp.citations.cited)} dari ${fmtN(rp.citations.references)} referensi dikutip di teks.</p>
+        ${rp.citations.uncited.length ? `<p class="glog"><b>Tidak ditemukan di teks:</b> ${esc(rp.citations.uncited.join("; "))}</p>` : ""}
+        ${rp.citations.unmatched.length ? `<p class="glog"><b>Sitasi tanpa pasangan di daftar pustaka:</b> ${esc(rp.citations.unmatched.join("; "))}</p>` : ""}
+      </details>` : ""}`;
   }
   async function genOpen() {
     if (!gen.result || !needWord()) return;
@@ -1452,7 +1461,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const r = await D.generate({ analysis: gen.a.analysis, skeleton: sk, profile: genProfile(base), base, JSZip: window.JSZip, meta: genMetaFromForm(), manualSections: gen.form.sections });
       const opt = { compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
       const [base64, blob] = await Promise.all([r.zip.generateAsync(Object.assign({ type: "base64" }, opt)), r.zip.generateAsync(Object.assign({ type: "blob" }, opt))]);
-      gen.result = { base64, blob, report: r.report, journal: ((E.presetFor(base) || {}).journal || {}).abbrev || base.toUpperCase() };
+      gen.result = { base64, blob, report: r.report, cite: ((D.JOURNAL_INFO[base] || {}).front || "jepsi") === "jepsi", journal: ((E.presetFor(base) || {}).journal || {}).abbrev || base.toUpperCase() };
       $("#genResult").innerHTML = genReport(gen.result);
       const o = $("#genOpen"); if (o) o.addEventListener("click", genOpen);
       $("#genSave").addEventListener("click", genSave);

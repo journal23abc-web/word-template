@@ -21,12 +21,25 @@
   const META = () => (typeof TplMeta !== "undefined" ? TplMeta : (typeof self !== "undefined" && self.TplMeta) || (typeof require === "function" ? require("./meta.js") : null));
 
   /** Kerangka template yang tersedia (file di src/templates). */
-  const SKELETONS = { jepsi: "templates/jepsi.docx" };
+  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx" };
   /** info redaksi per jurnal (awalan DOI) */
-  const JOURNAL_INFO = { jepsi: { doiPrefix: "10.66314/jepsi" } };
+  /**
+   * Gaya halaman depan & isi per jurnal:
+   *  front: "jepsi" (afiliasi bernomor per instansi, tanggal "Month D, YYYY", keyword per baris, To cite)
+   *         "ijober" (nomor per penulis "*1", afiliasi "1,2Instansi", tanggal "dd.mm.yyyy", keyword satu baris)
+   *  numberSubheads: sub-heading tingkat 2 diberi nomor "2.1" mengikuti nomor judul bagian
+   *  textEquation: format rumus berupa teks biasa (bukan Equation Word)
+   */
+  const JOURNAL_INFO = {
+    jepsi: { front: "jepsi", doiPrefix: "10.66314/jepsi",
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
+    // IJOBER: Heading 1 sudah berjarak 24 pt di atasnya, jadi tanpa baris kosong sebelum judul bagian
+    ijober: { front: "ijober", numberSubheads: true, blankBeforeSection: false, textEquation: { align: "Centered", bold: true },
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
+  };
 
   /** data contoh: dipakai hanya untuk isian yang tidak ada di naskah dan tidak diisi manual */
-  const DUMMY = {
+  const DUMMY_JEPSI = {
     title: "Peer Mentoring, Academic Resilience, and Psychological Well-Being among First-Year University Students: A Mixed-Methods Study",
     authors: [{ name: "Amelia R. Hartono", aff: [1], corresponding: true }, { name: "Daniel K. Mensah", aff: [2] }, { name: "Nur Aisyah Putri", aff: [3] }],
     affiliations: ["Department of Educational Psychology, Faculty of Education, Universitas Cendekia Timur, Makassar, Indonesia",
@@ -39,6 +52,21 @@
     history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
     pages: "1–15",
   };
+  const DUMMY_IJOBER = {
+    title: "Digital Financial Literacy, Business Capability, and the Performance of Women-Led Micro Enterprises: Access to Finance as a Moderator",
+    authors: [{ name: "Rina Kusumawardani", aff: [1], corresponding: true }, { name: "Andi Pratama Saputra", aff: [2] }],
+    affiliations: ["Department of Management, Faculty of Economics and Business, Universitas Cendekia Timur, Makassar, Indonesia",
+      "Department of Accounting, Faculty of Economics, Universitas Lembah Hijau, Bandung, Indonesia"],
+    affiliation: "Department of Management, Faculty of Economics and Business, Universitas Cendekia Timur, Makassar, Indonesia",
+    email: "corresponding.author@example.ac.id",
+    keywords: ["digital financial literacy", "business capability", "access to finance", "micro enterprises", "firm performance"],
+    abstract: "This study examines the associations between digital financial literacy, business capability, and the performance of women-led micro enterprises and tests whether access to finance moderates these relationships. A sequential explanatory mixed-methods design was used. Quantitative data were collected from 180 micro-enterprise owners through a structured questionnaire and analyzed using multiple linear and moderated regression analyses, followed by in-depth interviews with 10 owners to explain the statistical results. The findings show that digital financial literacy (β = 0.412, p < 0.001) and business capability (β = 0.365, p < 0.001) are positively associated with enterprise performance, while access to finance strengthens the association between business capability and performance. Qualitative evidence indicates that digital record-keeping, product innovation, and relationships with financial institutions shape how owners convert capabilities into results. This study contributes to the literature by positioning access to finance as a conditioning factor and highlights the need for integrated financial literacy and capability-building programs for micro enterprises.",
+    history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
+    pages: "1–15",
+  };
+  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER };
+  const DUMMY = DUMMY_JEPSI;
+
 
   /* ------------------------------------------------------------------ */
   /*  Parser XML kecil (cukup untuk OOXML) — simpan posisi agar XML asli bisa disalin utuh */
@@ -468,7 +496,7 @@
 
   function rPrXml(profile, o) {
     const f = profile.font || "Cambria";
-    const color = o.link ? "0563C1" : String(o.color || profile.color || "#000000").replace("#", "");
+    const color = o.anchor ? "0000FF" : o.link ? "0563C1" : String(o.color || profile.color || "#000000").replace("#", "");
     return `<w:rPr><w:rFonts w:ascii="${escAttr(f)}" w:hAnsi="${escAttr(f)}" w:eastAsia="${escAttr(f)}" w:cs="${escAttr(f)}"/>` +
       (o.b ? "<w:b/><w:bCs/>" : '<w:b w:val="0"/><w:bCs w:val="0"/>') + (o.i ? "<w:i/><w:iCs/>" : '<w:i w:val="0"/><w:iCs w:val="0"/>') +
       `<w:color w:val="${color}"/>` + `<w:sz w:val="${Math.round(o.size * 2)}"/><w:szCs w:val="${Math.round(o.size * 2)}"/>` +
@@ -484,7 +512,7 @@
   }
 
   class Ctx {
-    constructor(profile, src, out) { this.profile = profile; this.src = src; this.out = out; this.links = []; this.media = []; this.docPr = 900000; this.rid = 0; }
+    constructor(profile, src, out) { this.profile = profile; this.src = src; this.out = out; this.links = []; this.media = []; this.docPr = 900000; this.rid = 0; this.bm = 5000; this.cite = null; this.jinfo = {}; }
     linkRel(url) {
       const ex = this.links.find((l) => l.url === url);
       if (ex) return ex.id;
@@ -496,23 +524,229 @@
 
   function runsXml(runs, profile, size, ctx, extra) {
     extra = extra || {};
-    let x = "";
+    let x = "", open = null;
+    const close = () => { if (open !== null) { x += "</w:hyperlink>"; open = null; } };
     for (const r of runs) {
       if (!r.text) continue;
       const t = r.text.replace(/\t/g, " ");
-      const rx = `<w:r>${rPrXml(profile, { b: r.b, i: r.i, sup: r.sup, sub: r.sub, link: !!r.link, size, hl: extra.hl })}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+      const rx = `<w:r>${rPrXml(profile, { b: r.b, i: r.i, sup: r.sup, sub: r.sub, link: !!r.link && !r.anchor, anchor: !!r.anchor, size, hl: extra.hl })}<w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+      if (r.anchor) {
+        if (open !== r.lg) { close(); x += `<w:hyperlink w:anchor="${escAttr(r.anchor)}" w:history="1">`; open = r.lg; }
+        x += rx; continue;
+      }
+      close();
       if (r.link && ctx && /^https?:\/\//i.test(r.link)) x += `<w:hyperlink r:id="${ctx.linkRel(r.link)}" w:history="1">${rx}</w:hyperlink>`;
       else x += rx;
     }
+    close();
     return x;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Bookmark referensi/tabel/gambar & tautan sitasi (seperti copyedit)  */
+  /* ------------------------------------------------------------------ */
+  const foldName = (s) => String(s || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[Đđ]/g, (c) => (c === "Đ" ? "D" : "d")).replace(/[Łł]/g, (c) => (c === "Ł" ? "L" : "l")).replace(/ß/g, "ss");
+  const normName = (s) => foldName(s).toLowerCase().replace(/[^a-z]/g, "");
+  /** entri daftar pustaka APA → { names: [[surname, initials]], year, title? } */
+  function parseRef(t) {
+    const m = /\((\d{4}[a-z]?|n\.d\.)[^)]*\)/.exec(t);
+    if (!m) {
+      const lead = t.split(",")[0].trim(), y = /(\d{4})/.exec(lead);
+      return lead.length > 3 && lead.length < 90 ? { names: [[lead, ""]], year: y ? y[1] : "nd", title: lead, auth: lead, text: t } : null;
+    }
+    const auth = t.slice(0, m.index).trim();
+    let names = [];
+    if (/,\s*(?:\p{Lu}\.|\p{Lu}\p{Ll}?\.-)/u.test(auth)) {
+      auth.replace(/\.,\s*(?:&\s*)?/g, ".\u0001").replace(/,?\s*&\s*/g, "\u0001").split("\u0001").forEach((x) => {
+        x = x.trim();
+        if (!x) return;
+        if (x.includes(",")) names.push([x.slice(0, x.indexOf(",")).trim(), x.slice(x.indexOf(",") + 1).trim()]);
+        else if (names.length && /^(?:\p{Lu}\.[-\s]?)+$/u.test(x)) return;
+        else names.push([x, ""]);
+      });
+    } else names = [[auth.replace(/\.$/, "").trim(), ""]];
+    return names.length ? { names, year: m[1], auth, text: t } : null;
+  }
+  function buildCiteIndex(planned) {
+    const E = ENG();
+    const refs = [], used = new Set();
+    planned.forEach((p) => (p.items || []).forEach((it) => {
+      if (it.type !== "ref") return;
+      const r = parseRef(E.plain(it.runs || []).trim());
+      if (r) { r.it = it; refs.push(r); }
+    }));
+    refs.forEach((r) => {
+      // nama bookmark Word maks. 40 karakter: potong nama dulu supaya tahun & akhiran pembeda tidak terpotong
+      const base = (foldName(r.names[0][0]).replace(/[^A-Za-z0-9]/g, "") || "Ref").slice(0, 28);
+      const y = r.year.replace("n.d.", "nd");
+      let nm = base + y;
+      if (/^\d/.test(nm)) nm = "R" + nm;
+      if (used.has(nm)) {
+        const sec = (r.names[1] ? foldName(r.names[1][0]).replace(/[^A-Za-z0-9]/g, "") : "EtAl").slice(0, 6);
+        nm = base + sec + y;
+        for (let k = 2; used.has(nm) && k < 200; k++) nm = base + y + (k <= 27 ? String.fromCharCode(95 + k) : "_" + k);
+      }
+      used.add(nm); r.bm = nm; r.it.bookmark = nm;
+    });
+    const tbl = {}, fig = {};
+    planned.forEach((p) => (p.items || []).forEach((it) => {
+      if (it.type !== "caption") return;
+      const m = /^(Table|Tabel|Figure|Fig\.|Gambar)\s+(\d+)/i.exec(E.plain(it.runs || []).trim());
+      if (!m) return;
+      const isT = /^tab/i.test(m[1]);
+      const nm = `figtbl_${isT ? "tbl" : "fig"}_${m[2]}`;
+      if (used.has(nm)) return;
+      used.add(nm); it.bookmark = nm; (isT ? tbl : fig)[m[2]] = nm;
+    }));
+    return { refs, tbl, fig, cited: new Set(), unmatched: [], links: 0, group: 0 };
+  }
+  function findRef(C, first, year, initials, hint, second) {
+    let c = C.refs.filter((r) => r.year === year && normName(r.names[0][0]) === normName(first));
+    if (c.length > 1 && second) c = c.filter((r) => r.names[1] && normName(r.names[1][0]) === normName(second)).length ? c.filter((r) => r.names[1] && normName(r.names[1][0]) === normName(second)) : c;
+    if (c.length > 1 && hint === "etal") c = c.filter((r) => r.names.length >= 3).length ? c.filter((r) => r.names.length >= 3) : c;
+    if (c.length > 1 && hint === "two") c = c.filter((r) => r.names.length === 2).length ? c.filter((r) => r.names.length === 2) : c;
+    if (c.length > 1 && hint === "one") c = c.filter((r) => r.names.length === 1).length ? c.filter((r) => r.names.length === 1) : c;
+    if (c.length > 1 && initials) { const ini = initials.replace(/[^A-Z]/g, ""); const f = c.filter((r) => r.names[0][1].replace(/[^A-Z]/g, "").startsWith(ini)); if (f.length) c = f; }
+    // singkatan penulis lembaga: "IIA" = Institute of Internal Auditors, "COSO" = Committee of Sponsoring Organizations …
+    if (!c.length && /^[A-Z]{2,8}$/.test(first)) {
+      const SMALL = /^(of|the|and|for|on|in|to|a|an|&)$/i;
+      c = C.refs.filter((r) => {
+        if (r.year !== year || r.names.length !== 1 || !/\s/.test(r.names[0][0])) return false;
+        const w = r.names[0][0].split(/\s+/).filter(Boolean);
+        const sig = w.filter((x) => !SMALL.test(x)).map((x) => x[0].toUpperCase()).join("");
+        const all = w.map((x) => x[0].toUpperCase()).join("");
+        return sig === first || (first.length >= 3 && all.startsWith(first));
+      });
+    }
+    return c.length === 1 ? c[0] : null;
+  }
+  /** penulis lembaga / undang-undang / perkara: cocokkan nama lengkap (atau singkatan dalam [ ]) dengan awal entri pustaka */
+  function corpFind(C, nameStr, year) {
+    const ab = /\[([A-Z]{2,12})\]/.exec(nameStr);
+    const key = normName(nameStr.replace(/\[[^\]]*\]/g, "").replace(/\bet al\.?$/, ""));
+    const c = C.refs.filter((r) => {
+      if (r.year !== year && !(r.title && (r.text || "").includes(year))) return false;
+      const full = normName(r.auth || r.names[0][0]);
+      if (ab && (normName(r.names[0][0]) === normName(ab[1]) || full.startsWith(normName(ab[1])))) return true;
+      return key.length >= 6 && full.length >= 6 && (full === key || full.startsWith(key) || key.startsWith(full));
+    });
+    return c.length === 1 ? c[0] : null;
+  }
+  /** satu butir sitasi ("H. Crompton & Burke, 2023", "Brender et al. 2015") → bookmark atau null */
+  function resolveCite(C, s, quiet) {
+    s = s.replace(/,\s*(?:pp?\.|para\.)\s*[\d–-]+\s*$/, "").trim();
+    const m = /^(?:see\s+(?:also\s+)?|e\.g\.,?\s*|cf\.\s*)?((?:\p{Lu}\.(?:-\p{Lu}\.)?\s)*)(.+?),?\s+(\d{4}[a-z]?|n\.d\.)$/u.exec(s);
+    if (!m) return null;
+    let names = m[2].trim().replace(/['’]s$/, ""), hint = "one", second = "";
+    if (/\bet al\.?$/.test(names)) { hint = "etal"; names = names.replace(/\s*et al\.?$/, ""); }
+    else if (/\s(?:&|and|dan)\s/.test(names)) {
+      const k = names.split(/\s(?:&|and|dan)\s/);
+      if (/,/.test(k[0])) { hint = "etal"; names = k[0].split(",")[0].trim(); second = (k[0].split(",")[1] || "").trim(); } // "Kellett, Humphrey, & Sleeth"
+      else { names = k[0].trim(); second = k[1].trim().replace(/^(?:\p{Lu}\.\s)*/u, ""); hint = "two"; }
+    }
+    // nama keluarga dua kata ("Al Nahyan", "Muñoz Medina"); bila tak cocok, coba tanpa kata pertama ("Similarly Smith")
+    let r = findRef(C, names, m[3], m[1].trim(), hint, second);
+    if (!r && /\s/.test(names)) r = findRef(C, names.split(/\s+/).slice(1).join(" "), m[3], m[1].trim(), hint, second);
+    if (!r) r = corpFind(C, m[2].trim(), m[3]);
+    if (!r) { if (!quiet) C.unmatched.push(s); return null; }
+    C.cited.add(r.bm);
+    return r.bm;
+  }
+  const NM = String.raw`(?:\p{Lu}\.(?:-\p{Lu}\.)?\s)*(?:(?:van de|van der|van|von|De|de|Le|La|Al|El|Mc)\s)?\p{Lu}[\p{L}'’\-]+(?:\s\p{Lu}[\p{L}'’\-]+)?`;
+  const NARR = new RegExp(String.raw`(${NM}(?:\set al\.|(?:,\s${NM})*,?\s(?:and|&|dan)\s${NM})?(?:['’]s)?)\s\((\d{4}[a-z]?|n\.d\.)\)`, "gu");
+  function citeSpans(text, C) {
+    const out = [];
+    const taken = (a) => out.some((x) => a >= x.a && a < x.b);
+    const reP = /\(([^()]*?(?:\d{4}[a-z]?|n\.d\.)(?:,\s*(?:pp?\.|para\.)\s*[\d–-]+)?)\)/g;
+    let m;
+    while ((m = reP.exec(text))) {
+      const inner = m[1], s0 = m.index + 1;
+      const parts = [];
+      let pos = 0;
+      inner.split(";").forEach((part) => {
+        const a = s0 + pos; pos += part.length + 1;
+        const pre = /^\s*(?:see\s+(?:also\s+)?|e\.g\.,?\s*|cf\.\s*)?/.exec(part)[0].length;
+        let an;
+        const my = /^(.*?,\s*)(\d{4}[a-z]?)((?:,\s*\d{4}[a-z]?)+)\s*$/.exec(part.trim());
+        if (my) { an = resolveCite(C, my[1] + my[2]); my[3].split(",").map((x) => x.trim()).filter(Boolean).forEach((y) => resolveCite(C, my[1] + y, true)); }
+        else an = resolveCite(C, part.trim());
+        parts.push({ a: a + pre, b: a + part.replace(/\s+$/, "").length, an });
+      });
+      if (!parts.some((x) => x.an)) continue;
+      parts.forEach((x, k) => {
+        if (!x.an) return;
+        out.push({ a: k === 0 ? m.index : x.a, b: k === parts.length - 1 ? m.index + m[0].length : x.b, an: x.an });
+      });
+    }
+    NARR.lastIndex = 0;
+    while ((m = NARR.exec(text))) {
+      if (taken(m.index)) continue;
+      // "Similarly, J. X. J. Chen and Zou (2026)": kata pembuka sebelum koma bukan nama penulis -> buang bertahap
+      let txt = m[1], start = m.index, an = resolveCite(C, txt + ", " + m[2], true);
+      while (!an && /,\s/.test(txt)) { const cut = txt.indexOf(", ") + 2; txt = txt.slice(cut); start += cut; an = resolveCite(C, txt + ", " + m[2], true); }
+      if (an) out.push({ a: start, b: m.index + m[0].length, an });
+      else resolveCite(C, m[1] + ", " + m[2]);
+    }
+    C.refs.forEach((r) => {
+      if (!r.title) return;
+      let i = text.indexOf(r.title);
+      while (i >= 0) { if (!taken(i)) { out.push({ a: i, b: i + r.title.length, an: r.bm }); C.cited.add(r.bm); } i = text.indexOf(r.title, i + 1); }
+    });
+    const reT = /\b(Tables?|Tabel|Figures?|Fig\.|Gambar)\s(\d+)(?:\s(?:and|&|dan)\s(\d+))?/g;
+    while ((m = reT.exec(text))) {
+      const map = /^(tab)/i.test(m[1]) ? C.tbl : C.fig;
+      const st2 = m.index + m[0].length - (m[3] ? m[3].length : 0);
+      if (map[m[2]] && !taken(m.index)) out.push({ a: m.index, b: m.index + m[1].length + 1 + m[2].length, an: map[m[2]] });
+      if (m[3] && map[m[3]]) out.push({ a: st2, b: st2 + m[3].length, an: map[m[3]] });
+    }
+    out.sort((x, y) => x.a - y.a);
+    const clean = [];
+    out.forEach((x) => { if (!clean.length || x.a >= clean[clean.length - 1].b) clean.push(x); });
+    return clean;
+  }
+  /** pecah run pada batas sitasi dan tandai run bertaut (anchor + kelompok) */
+  function linkRuns(runs, C) {
+    if (!C || !runs || !runs.length) return runs;
+    const text = runs.map((r) => r.text || "").join("");
+    const sp = citeSpans(text, C);
+    if (!sp.length) return runs;
+    const cuts = new Set([0, text.length]);
+    let pos = 0;
+    runs.forEach((r) => { cuts.add(pos); pos += (r.text || "").length; });
+    sp.forEach((x) => { cuts.add(x.a); cuts.add(x.b); x.lg = ++C.group; });
+    const cs = [...cuts].sort((a, b) => a - b);
+    const starts = [];
+    pos = 0;
+    runs.forEach((r) => { starts.push(pos); pos += (r.text || "").length; });
+    const out = [];
+    for (let k = 0; k < cs.length - 1; k++) {
+      const a = cs[k], b = cs[k + 1];
+      if (a === b) continue;
+      let ri = starts.length - 1;
+      while (ri > 0 && starts[ri] > a) ri--;
+      const r = runs[ri];
+      const piece = Object.assign({}, r, { text: text.slice(a, b) });
+      const s = sp.find((x) => a >= x.a && b <= x.b);
+      if (s) { piece.anchor = s.an; piece.lg = s.lg; }
+      out.push(piece);
+    }
+    C.links += sp.length;
+    return out;
+  }
+  const NO_LINK = new Set(["ref", "caption", "heading", "section", "equation", "blank", "skip"]);
+  function bookmarkWrap(pXml, name, ctx) {
+    if (!name || !ctx) return pXml;
+    const id = ++ctx.bm;
+    return pXml.replace(/(<\/w:pPr>)/, `$1<w:bookmarkStart w:id="${id}" w:name="${escAttr(name)}"/>`).replace(/<\/w:p>$/, `<w:bookmarkEnd w:id="${id}"/></w:p>`);
   }
 
   function paraXml(it, profile, ctx) {
     const E = ENG();
     const f = E.paraFormat(it, profile);
-    const runs = E.finalRuns(it, profile);
+    let runs = E.finalRuns(it, profile);
+    if (ctx && ctx.cite && !NO_LINK.has(it.type)) runs = linkRuns(runs, ctx.cite);
     const keepNext = it.type === "heading" || it.type === "section" || it.type === "caption";
-    return `<w:p>${pPrXml(f, { keepNext, rpr: rPrXml(profile, { size: f.size, b: f.bold }) })}${runsXml(runs, profile, f.size, ctx)}</w:p>`;
+    return bookmarkWrap(`<w:p>${pPrXml(f, { keepNext, rpr: rPrXml(profile, { size: f.size, b: f.bold }) })}${runsXml(runs, profile, f.size, ctx)}</w:p>`, it.bookmark, ctx);
   }
   function blankXml(profile) {
     const f = Object.assign({}, ENG().paraFormat({ type: "blank" }, profile), { before: 0, after: 0 });
@@ -550,7 +784,8 @@
       const f = { before: +T.cellBefore || 0, after: +T.cellAfter || 0, line: 1, align, leftIndent: 0, firstIndent: 0 };
       const borders = `<w:tcBorders>${r === 0 ? B(true) : ""}${r === hRows - 1 ? '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>' : r === n - 1 ? '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>' : ""}</w:tcBorders>`;
       const paras = (c.paras && c.paras.length ? c.paras : [[]]).map((runs) => {
-        const rr = (runs || []).map((x) => Object.assign({}, x, { b: header ? !!T.headerBold || !!x.b : !!x.b }));
+        let rr = (runs || []).map((x) => Object.assign({}, x, { b: header ? !!T.headerBold || !!x.b : !!x.b }));
+        if (ctx && ctx.cite && !header) rr = linkRuns(rr, ctx.cite);
         return `<w:p>${pPrXml(f, { rpr: rPrXml(profile, { size, b: header && T.headerBold }) })}${runsXml(rr, profile, size, ctx)}</w:p>`;
       }).join("");
       const c0 = colStart(rich[r], ci), wTw = cols.slice(c0, c0 + (c.span || 1)).reduce((a, b) => a + b, 0);
@@ -572,7 +807,7 @@
         if (full.length <= 12) lw = Math.max(lw, full.length); // isi pendek (angka, "7.823 (19)") tidak dipatah
         const ll = Math.max(0, ...lines.map((x) => x.length));
         if (sp === 1) {
-          mins[c0] = Math.max(mins[c0], Math.min(W / 3, lw * chTw + 240));
+          mins[c0] = Math.max(mins[c0], Math.min(W / 3, lw * chTw * 1.12 + 300)); // + ruang huruf tebal & margin sel
           pref[c0] = Math.max(pref[c0], ll * chTw + 240);
         }
         c0 += sp;
@@ -614,18 +849,24 @@
     return `<w:p>${pPrXml(f, { keepNext: true })}${x}</w:p>`;
   }
 
-  function equationXml(it, profile) {
+  function equationXml(it, profile, ctx) {
     const M = MATH(), E = ENG();
     const p = E.prepareEquation ? E.prepareEquation(it, profile) : it;
     if (M && p.eq && (p.eq.omml || p.eq.ast)) {
       try { return M.buildEquationParagraph({ omml: p.eq.omml, ast: p.eq.ast }, E.equationOptions(profile, { number: p.eq.number })); } catch (e) { /* teks */ }
     }
-    return paraXml(Object.assign({}, it, { type: "body" }), profile);
+    const te = ctx && ctx.jinfo && ctx.jinfo.textEquation;
+    if (te) {
+      const f = Object.assign({}, E.paraFormat({ type: "body" }, profile), { align: te.align || "Centered", firstIndent: 0, leftIndent: 0 });
+      const runs = (it.runs || []).map((r) => Object.assign({}, r, { b: te.bold ? true : r.b }));
+      return `<w:p>${pPrXml(f, { rpr: rPrXml(profile, { size: f.size, b: !!te.bold }) })}${runsXml(runs, profile, f.size, ctx)}</w:p>`;
+    }
+    return paraXml(Object.assign({}, it, { type: "body" }), profile, ctx);
   }
 
   /** item satu bagian -> OOXML, dengan baris kosong sesuai template */
   function itemsXml(items, profile, ctx) {
-    const L = (profile.layout && profile.layout.blankLines) || {};
+    const L = Object.assign({}, ctx && ctx.jinfo && ctx.jinfo.blankLines, profile.layout && profile.layout.blankLines);
     const out = [];
     let lastBlank = false;
     const blank = () => { if (!lastBlank && out.length) { out.push(blankXml(profile)); lastBlank = true; } };
@@ -644,7 +885,7 @@
           break;
         case "equation":
           if (L.aroundEquation) blank();
-          emit(equationXml(it, profile));
+          emit(equationXml(it, profile, ctx));
           if (L.aroundEquation) blank();
           break;
         case "caption": {
@@ -694,7 +935,7 @@
   const runX = (inner, text, f) => (text ? `<w:r>${rprWith(inner, f || {})}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>` : "");
 
   /** ganti penanda di kerangka. fill(token) → null (biarkan) | [paragraf] di mana tiap paragraf = [runs {text,b,i,sup,sub}] */
-  function replaceToken(doc, token, paras) {
+  function replaceToken(doc, token, paras, ctx) {
     const tk = `{{${token}}}`;
     const at = doc.indexOf(tk);
     if (at < 0) return doc;
@@ -704,13 +945,16 @@
     const rr = new RegExp(`<w:r\\b[^>]*>(?:(?!<w:r\\b)[\\s\\S])*?\\{\\{${token}\\}\\}[\\s\\S]*?</w:r>`).exec(para);
     if (!rr) return doc;
     const rpr = (/<w:rPr>([\s\S]*?)<\/w:rPr>/.exec(rr[0]) || [])[1] || "";
-    const out = paras.map((runs) => para.slice(0, rr.index) + runs.map((r) => runX(rpr, r.text, r)).join("") + para.slice(rr.index + rr[0].length)).join("");
+    const out = paras.map((runs) => para.slice(0, rr.index) + runs.map((r) => (r.href && ctx
+      ? `<w:hyperlink r:id="${ctx.linkRel(r.href)}" w:history="1">${runX(rpr, r.text, r)}</w:hyperlink>`
+      : runX(rpr, r.text, r))).join("") + para.slice(rr.index + rr[0].length)).join("");
     return doc.slice(0, pStart) + out + doc.slice(pEnd);
   }
 
   /** lengkapi meta: isian kosong → data contoh. src[field] = "naskah" | "manual" | "contoh" */
   function resolveMeta(meta, opts) {
     const M = META();
+    const DUMMY = DUMMIES[(opts && opts.base) || "jepsi"] || DUMMY_JEPSI;
     meta = meta || {};
     const src = Object.assign({}, meta.src || {});
     const tag = (k, has) => { if (!has) src[k] = "contoh"; else if (!src[k]) src[k] = "naskah"; };
@@ -752,7 +996,18 @@
     return r;
   }
 
-  function fillFront(doc, m, journalName) {
+  const capFirst = (k) => (k ? k[0].toUpperCase() + k.slice(1) : k);
+  const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
+  /** "June 1, 2026" → "01.06.2026" (format tanggal IJOBER); teks lain dibiarkan */
+  function dateDMY(s) {
+    const m = /^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/.exec(String(s || "").trim());
+    if (!m) return s;
+    const mi = MONTHS_EN.indexOf(m[1].toLowerCase());
+    return mi < 0 ? s : `${String(m[2]).padStart(2, "0")}.${String(mi + 1).padStart(2, "0")}.${m[3]}`;
+  }
+
+  function fillFront(doc, m, journalName, style, ctx) {
+    if (style === "ijober") return fillFrontIjober(doc, m, ctx);
     const sameAff = m.affiliations.length;
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
     const ar = [];
@@ -765,7 +1020,7 @@
     doc = replaceToken(doc, "AUTHORS", [ar]);
     doc = replaceToken(doc, "AFF", m.affiliations.map((t, i) => [{ text: String(i + 1), sup: true }, { text: t }]));
     doc = replaceToken(doc, "EMAIL", [[{ text: m.email }]]);
-    doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: k + (i < m.keywords.length - 1 ? ";" : ".") }]));
+    doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: capFirst(k) + (i < m.keywords.length - 1 ? ";" : ".") }]));
     doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }))));
     doc = replaceToken(doc, "RECEIVED", [[{ text: m.history.received }]]);
     doc = replaceToken(doc, "REVISED", [[{ text: m.history.revised }]]);
@@ -777,6 +1032,37 @@
       { text: journalName, i: true },
       { text: `, ${e.volume}(${e.number}), ${e.pages}. ${e.doi}` },
     ]]);
+    return doc;
+  }
+
+  /**
+   * IJOBER: penulis bernomor urut ("Nama*1, Nama2"), afiliasi dikelompokkan dengan nomor penulisnya
+   * ("1,2Universitas …"), "*e-mail: …" bertaut mailto, tanggal "dd.mm.yyyy", keywords satu baris dipisah "; ".
+   */
+  function fillFrontIjober(doc, m, ctx) {
+    doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
+    const ar = [];
+    m.authors.forEach((a, i) => {
+      if (i) ar.push({ text: ", " });
+      ar.push({ text: a.name });
+      ar.push({ text: (a.corresponding ? "*" : "") + String(i + 1), sup: true });
+    });
+    doc = replaceToken(doc, "AUTHORS", [ar]);
+    // afiliasi berurutan menurut kemunculan pertama; nomor = nomor penulis yang berafiliasi di sana
+    const order = [];
+    m.authors.forEach((a) => a.aff.forEach((n) => { if (!order.includes(n)) order.push(n); }));
+    m.affiliations.forEach((_, i) => { if (!order.includes(i + 1)) order.push(i + 1); });
+    const lines = order.map((n) => {
+      const nums = m.authors.map((a, i) => (a.aff.includes(n) ? i + 1 : 0)).filter(Boolean);
+      return nums.length ? [{ text: nums.join(","), sup: true }, { text: m.affiliations[n - 1] }] : [{ text: m.affiliations[n - 1] }];
+    });
+    doc = replaceToken(doc, "AFF", lines);
+    doc = replaceToken(doc, "EMAIL", [[{ text: m.email, href: "mailto:" + m.email }]], ctx);
+    doc = replaceToken(doc, "RECEIVED", [[{ text: dateDMY(m.history.received) }]]);
+    doc = replaceToken(doc, "REVISED", [[{ text: dateDMY(m.history.revised) }]]);
+    doc = replaceToken(doc, "ACCEPTED", [[{ text: dateDMY(m.history.accepted) }]]);
+    doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }))));
+    doc = replaceToken(doc, "KWLINE", [[{ text: m.keywords.join("; ") }]]);
     return doc;
   }
 
@@ -838,6 +1124,66 @@
    * opts: { source: ArrayBuffer|Uint8Array|JSZip, skeleton: ArrayBuffer|Uint8Array|JSZip, profile, JSZip }
    * return { zip (JSZip), report }
    */
+  const normHead = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  /**
+   * Sub-heading tingkat 2 diberi nomor "N.M" (N = nomor judul bagian), tingkat 3 tanpa nomor.
+   * Nomor bawaan naskah dibuang lalu diberi ulang, karena bagian naskah bisa digabung/dipindah.
+   * Bila sebagian sub-heading naskah bernomor ("3.5 …") dan sebagian tidak ("Theme 1: …"), yang tidak bernomor
+   * setelah sub-heading bernomor dianggap tingkat 3.
+   */
+  function numberSubheads(items, secNo, synth) {
+    const E = ENG();
+    const NUMRE = /^\s*(\d+(?:\.\d+)*)\.?\s+(?=\S)/;
+    const heads = items.filter((i) => i.type === "heading");
+    if (!heads.length) return;
+    const txt = (h) => E.plain(h.runs || []).trim();
+    const nums = heads.map((h) => NUMRE.exec(txt(h)));
+    const isSynth = (h) => synth && synth.has(normHead(txt(h).replace(NUMRE, "")));
+    const numbered = nums.filter(Boolean);
+    if (numbered.length) {
+      const minD = Math.min(...numbered.map((m) => m[1].split(".").length));
+      // judul bagian naskah yang digabung ke bagian template (sintetis) = induk; sub-heading bernomornya jadi tingkat 3
+      // Nomor tingkat satu ("4. Discussion") = bekas judul bagian naskah -> setara dengan judul sintetis (tingkat 2),
+      // nomor di bawahnya ("4.1 …") tingkat 3. Bila semua bernomor tingkat dua ("2.1 …"), yang di bawah judul sintetis jadi tingkat 3.
+      let seen = false, under = false;
+      heads.forEach((h, k) => {
+        if (isSynth(h)) { h.level = 2; seen = false; under = true; return; }
+        const m = nums[k];
+        if (m) {
+          const d = m[1].split(".").length;
+          h.level = minD === 1 ? (d === 1 ? 2 : 3) : (d <= minD && !under ? 2 : 3);
+          seen = true;
+        } else if (numbered.length < heads.length) h.level = seen || under ? 3 : 2;
+      });
+    }
+    else if (heads.length > 2 && heads.every((h) => h.level === 2)) {
+      // naskah tanpa nomor & tanpa gaya Heading: judul yang langsung diikuti judul lain = induk (tingkat 2),
+      // judul sesudahnya tingkat 3 sampai induk berikutnya; judul umum (Hypothesis Development, Research Objectives …) selalu tingkat 2
+      const GENERIC = /^(research (objectives?|questions?|gap|context)|hypothes[ie]s(\s+development)?|literature review|theoretical (framework|background|review)|conceptual framework|novelty|(novel )?contributions?|results?|discussions?|limitations?|implications?|findings|overview|background)\b/i;
+      const live = items.filter((i) => i.type !== "skip" && i.type !== "blank");
+      const parent = (h) => { const k = live.indexOf(h); return k >= 0 && live[k + 1] && live[k + 1].type === "heading"; };
+      if (heads.some(parent)) {
+        let inGroup = false;
+        heads.forEach((h) => {
+          if (isSynth(h) || GENERIC.test(txt(h))) { h.level = 2; inGroup = parent(h); return; }
+          if (parent(h)) { h.level = 2; inGroup = true; return; }
+          h.level = inGroup ? 3 : 2;
+        });
+      }
+    }
+    let n = 0;
+    heads.forEach((h, k) => {
+      let runs = (h.runs || []).map((r) => Object.assign({}, r));
+      const m = nums[k];
+      if (m) {
+        let cut = m[0].length;
+        runs = runs.map((r) => { const L = r.text.length; if (cut <= 0) return r; const nr = Object.assign({}, r, { text: r.text.slice(Math.min(cut, L)) }); cut -= L; return nr; }).filter((r) => r.text);
+      }
+      if (h.level === 2) { n++; runs.unshift(Object.assign({}, runs[0] || { b: true }, { text: `${secNo}.${n} `, sup: false, sub: false })); }
+      h.runs = runs;
+    });
+  }
+
   async function generate(opts) {
     const JSZip = opts.JSZip || (typeof self !== "undefined" && self.JSZip) || (typeof require === "function" ? require("jszip") : null);
     if (!JSZip) throw new Error("Pustaka JSZip tidak tersedia.");
@@ -856,8 +1202,9 @@
       const lr = mar ? [/w:left="(\d+)"/.exec(mar[0]), /w:right="(\d+)"/.exec(mar[0])] : [];
       if (pg && lr[0] && lr[1]) ctx.textWidthTw = +pg[1] - +lr[0][1] - +lr[1][1];
     }
+    const jinfo = JOURNAL_INFO[opts.base] || opts.journalInfo || {};
     const metaIn = opts.meta || META().extractMeta(map);
-    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: JOURNAL_INFO[opts.base] || opts.journalInfo });
+    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: JOURNAL_INFO[opts.base] || opts.journalInfo, base: opts.base });
     const report = { front: meta.src, meta, outline: [], sections: [], extras: [], missing: [], manual: Object.keys(opts.manualSections || {}).filter((k) => textToBlocks(opts.manualSections[k]).length && !(A.map.parts[k] && A.map.parts[k].length)), log: map.log, tables: 0, figures: 0, equations: 0, references: 0, headings: 0, paragraphs: 0, title: "" };
     report.title = meta.title;
 
@@ -875,20 +1222,39 @@
       })(),
       ai: "During the preparation of this manuscript, the authors used generative AI tools solely to improve language clarity and grammar. No AI tools were used to generate data, analyses, or conclusions. The authors reviewed and edited all content and take full responsibility for the content of the publication.",
     };
-    const emitSection = (sec, title, blocksOf) => {
-      if (!first) parts.push(blankXml(profile));
+    // tahap 1: tiap bagian -> item (belum XML), supaya daftar pustaka, tabel & gambar sudah dikenal sebelum tautan dibuat
+    const planned = [];
+    const plan = (sec, title, blocksOf) => {
+      if (!blocksOf || !blocksOf.length) { planned.push({ sec, title, items: null }); return; }
+      // anak judul bagian ("Methods: Analytical Approach …") tidak dipakai bila bagian langsung dibuka sub-heading lain
+      if (blocksOf[0] && blocksOf[0].subtitle && blocksOf[1] && blocksOf[1].kind === "p" && /^h[1-6]$/.test(blocksOf[1].tag)) blocksOf = blocksOf.slice(1);
+      const synth = new Set(blocksOf.filter((b) => b.synthetic).map((b) => normHead(blockText(b))));
+      let items = E.classify(blocksOf.filter((b) => b.kind !== "figure" || !(sec && sec.kind === "references")), sec || {}, profile);
+      if (!(sec && sec.kind === "references")) items = E.prepareItems(items, profile);
+      planned.push({ sec, title, items, synth });
+    };
+    sections.forEach((sec, i) => {
+      if (i === refsIdx) map.extras.forEach((x) => plan(null, x.title, x.blocks)); // bagian tambahan sebelum REFERENCES
+      plan(sec, sec.title, map.parts[sec.key]);
+    });
+    if (refsIdx < 0) map.extras.forEach((x) => plan(null, x.title, x.blocks));
+    // sub-heading bernomor ("2.1 Research Design") mengikuti nomor judul bagian
+    if (jinfo.numberSubheads) planned.forEach((p) => { const m = /^(\d+)\.\s/.exec(p.title); if (m && p.items) numberSubheads(p.items, m[1], p.synth); });
+    // bookmark daftar pustaka/tabel/gambar + tautan sitasi
+    if (jinfo.linkCitations !== false) ctx.cite = buildCiteIndex(planned);
+    ctx.jinfo = jinfo;
+
+    // tahap 2: XML
+    planned.forEach(({ sec, title, items }) => {
+      if (!first && jinfo.blankBeforeSection !== false) parts.push(blankXml(profile));
       first = false;
       parts.push(sectionHeadingXml(title, sec, profile));
-      if (!blocksOf || !blocksOf.length) {
+      if (!items) {
         parts.push(placeholderXml(placeholderFor[sec && sec.key] || `Content of the ${title.toLowerCase()} section.`, profile));
         if (sec && sec.key) report.missing.push(title);
         report.outline.push({ title, items: 0, kind: "placeholder" });
         return;
       }
-      // anak judul bagian ("Methods: Analytical Approach …") tidak dipakai bila bagian langsung dibuka sub-heading lain
-      if (blocksOf[0] && blocksOf[0].subtitle && blocksOf[1] && blocksOf[1].kind === "p" && /^h[1-6]$/.test(blocksOf[1].tag)) blocksOf = blocksOf.slice(1);
-      let items = E.classify(blocksOf.filter((b) => b.kind !== "figure" || !(sec && sec.kind === "references")), sec || {}, profile);
-      if (!(sec && sec.kind === "references")) items = E.prepareItems(items, profile);
       items.forEach((it) => {
         if (it.type === "table") report.tables++;
         else if (it.type === "figure") report.figures++;
@@ -898,22 +1264,24 @@
         else if (it.type !== "skip") report.paragraphs++;
       });
       parts.push(itemsXml(items, profile, ctx));
-      if (sec && sec.key) report.sections.push({ key: sec.key, title, items: items.filter((i) => i.type !== "skip").length });
-      else report.extras.push({ title, items: items.filter((i) => i.type !== "skip").length });
-      report.outline.push({ title, items: items.filter((i) => i.type !== "skip").length, kind: sec && sec.key ? "section" : "extra" });
-    };
-    sections.forEach((sec, i) => {
-      if (i === refsIdx) map.extras.forEach((x) => emitSection(null, x.title, x.blocks)); // bagian tambahan sebelum REFERENCES
-      emitSection(sec, sec.title, map.parts[sec.key]);
+      const n = items.filter((i) => i.type !== "skip").length;
+      if (sec && sec.key) report.sections.push({ key: sec.key, title, items: n });
+      else report.extras.push({ title, items: n });
+      report.outline.push({ title, items: n, kind: sec && sec.key ? "section" : "extra" });
     });
-    if (refsIdx < 0) map.extras.forEach((x) => emitSection(null, x.title, x.blocks));
+    if (ctx.cite) {
+      const C = ctx.cite;
+      report.citations = { links: C.links, references: C.refs.length, cited: C.cited.size,
+        uncited: C.refs.filter((r) => !C.cited.has(r.bm)).map((r) => r.names[0][0] + " (" + r.year + ")"),
+        unmatched: [...new Set(C.unmatched)].filter((u) => /\p{Lu}/u.test(u)).slice(0, 30) };
+    }
 
     // --- sisipkan ke kerangka
     let doc = await out.file("word/document.xml").async("string");
     const mk = /<w:p\b(?:(?!<w:p\b)[\s\S])*?\{\{BODY\}\}[\s\S]*?<\/w:p>/.exec(doc);
     if (!mk) throw new Error("Kerangka template tidak memiliki penanda isi {{BODY}}.");
     doc = doc.slice(0, mk.index) + parts.join("") + doc.slice(mk.index + mk[0].length);
-    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "");
+    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "", jinfo.front || "jepsi", ctx);
     // namespace yang dipakai XML salinan (gambar/rumus) tapi belum ada di kerangka
     const srcRoot = /<w:document\b[^>]*>/.exec(src.docXml);
     const dstRoot = /<w:document\b[^>]*>/.exec(doc);
@@ -950,5 +1318,5 @@
     return { zip: out, report };
   }
 
-  return { SKELETONS, JOURNAL_INFO, DUMMY, analyze, fromFlatOpc, resolveMeta, textToBlocks, generate, readSource, extractBlocks, mapSections, headingKey, parseXml, _internal: { tableXml, itemsXml, paraXml } };
+  return { SKELETONS, JOURNAL_INFO, DUMMY, DUMMIES, analyze, fromFlatOpc, resolveMeta, textToBlocks, generate, readSource, extractBlocks, mapSections, headingKey, parseXml, _internal: { tableXml, itemsXml, paraXml, citeSpans, buildCiteIndex, linkRuns, parseRef } };
 });
