@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="description" content="Upload your Word manuscript, apply the JEPSI template, edit your content and download a formatted DOCX.">
+  <title>Manuscript Studio | JEPSI</title>
+  <link rel="stylesheet" href="author-editor.css?v=1.0.0">
+  <script defer src="vendor/jszip.min.js"></script>
+  <script defer src="vendor/docx-preview-0.4.1.min.js"></script>
+  <script defer src="math.js"></script>
+  <script defer src="engine.js"></script>
+  <script defer src="meta.js"></script>
+  <script defer src="docgen.js"></script>
+  <script defer src="author-model.js?v=1.0.0"></script>
+  <script defer src="author-editor.js?v=1.0.0"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="brand" href="https://journal.globresco.com/index.php/JEPSI" id="journalLink"><span class="brand-mark" aria-hidden="true">J</span><span>JEPSI<span class="brand-caption">Manuscript Studio</span></span></a>
+    <a id="backLink" class="back-link" href="https://journal.globresco.com/index.php/JEPSI">Back to the journal <span aria-hidden="true">↗</span></a>
+  </header>
+  <main>
+    <section class="intro" aria-labelledby="pageTitle">
+      <div><span class="eyebrow">PREPARE YOUR MANUSCRIPT</span><h1 id="pageTitle">Your research. In JEPSI format.</h1><p>Upload a Word document, review the formatting, and make your final edits.</p></div>
+      <ol class="steps" aria-label="Formatting workflow"><li id="stepUpload" aria-current="step"><span>1</span> Upload</li><li id="stepEdit"><span>2</span> Edit &amp; preview</li><li id="stepDownload"><span>3</span> Download</li></ol>
+    </section>
+    <div id="error" class="notice error" role="alert" hidden></div>
+    <section id="uploadPanel" class="upload-panel" aria-labelledby="uploadTitle">
+      <div class="upload-icon" aria-hidden="true"><svg viewBox="0 0 32 32" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M19 3H8a2 2 0 0 0-2 2v22a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V10zM19 3v7h7M16 24V14m-4 4 4-4 4 4"/></svg></div>
+      <h2 id="uploadTitle">Start with your Word manuscript</h2>
+      <p>Choose a .docx file or drop it here. The JEPSI template is applied automatically.</p>
+      <button type="button" class="button primary" id="chooseFile">Choose Word document <span aria-hidden="true">↑</span></button>
+      <p class="small muted">.docx only · Up to 20 MB</p>
+      <p class="upload-help">Use clear section headings such as Introduction, Method, Results and Discussion, Conclusion, and References.</p>
+      <p class="privacy">Your manuscript is processed in your browser and is not uploaded to a server.</p>
+    </section>
+    <input type="file" id="fileInput" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden>
+    <p id="loading" class="notice" role="status" hidden>Reading your manuscript and applying the JEPSI template…</p>
+    <section id="workspace" hidden aria-label="Manuscript editor">
+      <div class="document-bar">
+        <div class="document-name"><span class="file-badge" aria-hidden="true">W</span><div><strong id="fileName"></strong><span class="small muted" id="documentSummary"></span></div></div>
+        <div class="document-actions"><button class="button quiet" type="button" id="replaceFile">Choose another file</button><button class="button primary" type="button" id="download" disabled>Download DOCX <span aria-hidden="true">↓</span></button></div>
+      </div>
+      <details class="review-panel" id="reviewPanel"><summary><span id="reviewSummary">Review detected sections</span><span class="small">Check manuscript</span></summary><div id="reviewContent"></div></details>
+      <div id="importNotices" class="notice" hidden></div>
+      <div class="mobile-tabs" role="group" aria-label="Workspace view"><button type="button" class="active" id="showEditor" aria-pressed="true">Edit manuscript</button><button type="button" id="showPreview" aria-pressed="false">Preview DOCX</button></div>
+      <div class="panes" id="panes" data-view="editor">
+        <section class="editor-panel panel" aria-labelledby="editorHeading">
+          <header class="panel-heading"><h2 id="editorHeading">Edit manuscript</h2><span class="small muted">Changes update the preview</span></header>
+          <div class="section-picker"><label for="sectionSelect">Section</label><select id="sectionSelect"></select><button type="button" class="icon-button" id="addSection" aria-label="Add a section" title="Add a section">+</button></div>
+          <div class="format-toolbar" id="formatToolbar" role="group" aria-label="Text formatting" hidden>
+            <select id="paragraphStyle" aria-label="Paragraph style"><option value="p">Paragraph</option><option value="h2">Subheading</option><option value="h3">Minor heading</option></select>
+            <button type="button" class="format-button" data-command="bold" aria-label="Bold" title="Bold (Ctrl+B)"><b>B</b></button>
+            <button type="button" class="format-button" data-command="italic" aria-label="Italic" title="Italic (Ctrl+I)"><i>I</i></button>
+            <button type="button" class="format-button" data-command="superscript" aria-label="Superscript" title="Superscript">x<sup>2</sup></button>
+            <button type="button" class="format-button" data-command="subscript" aria-label="Subscript" title="Subscript">x<sub>2</sub></button>
+            <button type="button" class="format-button" data-command="undo" aria-label="Undo" title="Undo">↶</button>
+            <button type="button" class="format-button" data-command="redo" aria-label="Redo" title="Redo">↷</button>
+          </div>
+          <div class="editor-scroll" id="editorBody"></div>
+          <footer class="editor-footer"><span id="editorHint">Review the detected title, authors and affiliations.</span><span id="wordCount"></span></footer>
+        </section>
+        <section class="preview-panel panel" aria-labelledby="previewHeading">
+          <header class="panel-heading"><div><h2 id="previewHeading">Preview DOCX</h2><span class="small muted" id="generationStatus" role="status" aria-live="polite">Preparing preview…</span></div><div class="preview-tools"><select id="zoom" aria-label="Preview zoom"><option value="fit">Fit width</option><option value="0.75">75%</option><option value="1">100%</option></select><button class="icon-button" type="button" id="refreshPreview" aria-label="Refresh preview" title="Refresh preview">↻</button></div></header>
+          <div id="previewViewport" class="preview-viewport"><div id="previewStage"><iframe id="previewFrame" title="Formatted JEPSI manuscript preview" sandbox="allow-same-origin"></iframe></div></div>
+          <p class="preview-note">Preview is rendered from your generated DOCX. Fonts and page breaks may differ in Microsoft Word.</p>
+        </section>
+      </div>
+      <p class="session-note">Your work stays in this tab. Download your DOCX before leaving. Text, metadata and table cells are editable; imported images and display equations are preserved as objects.</p>
+    </section>
+    <noscript><p class="notice error">Enable JavaScript to format your manuscript in this browser.</p></noscript>
+  </main>
+  <dialog id="sectionDialog"><form id="sectionForm"><h2>Add a section</h2><label for="sectionTitle">Section title</label><input id="sectionTitle" name="title" required maxlength="100" placeholder="For example: Funding"><p class="small muted">Additional sections appear before References.</p><div class="dialog-actions"><button type="button" class="button quiet" id="cancelSection">Cancel</button><button class="button primary" type="submit">Add section</button></div></form></dialog>
+</body>
+</html>
