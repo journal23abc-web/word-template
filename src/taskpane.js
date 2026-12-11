@@ -1147,7 +1147,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
-  const GEN_VER = "13.2";
+  const GEN_VER = "13.3";
   const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
   const TM2 = () => window.TplMeta;
   const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");
@@ -1156,21 +1156,74 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     const sk = (D && D.SKELETONS) || {};
     const seen = new Set(), list = [];
     E.PRESETS.forEach((pr) => { if (!seen.has(pr.base)) { seen.add(pr.base); list.push({ base: pr.base, name: pr.name, ready: !!sk[pr.base] }); } });
+    Object.values(customJournals()).forEach((cj) => list.push({ base: "custom:" + cj.id, name: `${cj.abbrev} — ${cj.journalName} (tambahan)`, ready: true }));
     list.sort((a, b) => b.ready - a.ready);
     return list;
   }
   function genProfile(base) {
     const act = state.store.profiles[state.store.active];
-    if (act && act.base === base) return E.clone(act);
-    const own = Object.values(state.store.profiles).find((p) => p.base === base);
+    if (act && act.base === base && !act.custom) return E.clone(act);
+    const own = Object.values(state.store.profiles).find((p) => p.base === base && !p.custom);
     return E.clone(own || E.presetFor(base));
+  }
+
+  /* --- jurnal tambahan (dibuat dari file contoh): data di state.store.customJournals, kerangka .docx di IndexedDB --- */
+  const customJournals = () => (state.store.customJournals = state.store.customJournals || {});
+  const SKDB = {
+    db: null,
+    open() {
+      if (this.db) return Promise.resolve(this.db);
+      return new Promise((res, rej) => {
+        try {
+          const rq = indexedDB.open("template-paste", 1);
+          rq.onupgradeneeded = () => rq.result.createObjectStore("skeletons");
+          rq.onsuccess = () => { this.db = rq.result; res(this.db); };
+          rq.onerror = () => rej(rq.error);
+        } catch (e) { rej(e); }
+      });
+    },
+    async op(mode, fn) {
+      const db = await this.open();
+      return new Promise((res, rej) => { const tx = db.transaction("skeletons", mode); const rq = fn(tx.objectStore("skeletons")); tx.oncomplete = () => res(rq && rq.result); tx.onerror = () => rej(tx.error); });
+    },
+    async put(id, bytes) {
+      try { await this.op("readwrite", (st) => st.put(bytes, id)); return; }
+      catch (e) { localStorage.setItem("tpl-skel-" + id, await new window.JSZip().file("x", bytes).file("x").async("base64")); } // cadangan
+    },
+    async get(id) {
+      try { const v = await this.op("readonly", (st) => st.get(id)); if (v) return v; } catch (e) { /* cadangan */ }
+      const b = localStorage.getItem("tpl-skel-" + id);
+      if (!b) return null;
+      const bin = atob(b), out = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+      return out;
+    },
+    async del(id) {
+      try { await this.op("readwrite", (st) => st.delete(id)); } catch (e) { /* */ }
+      try { localStorage.removeItem("tpl-skel-" + id); } catch (e) { /* */ }
+    },
+  };
+  /** pilihan template → { value, layout, profile, journalInfo, label, skeleton() } */
+  function genTarget(value) {
+    value = value || $("#genJournal").value;
+    const S = window.TplSkeleton, D = window.TplDocgen;
+    if (/^custom:/.test(value)) {
+      const cj = customJournals()[value.slice(7)];
+      if (!cj) throw new Error("Jurnal tambahan tidak ditemukan; pilih ulang template.");
+      const prof = E.clone(state.store.profiles[cj.profileName] || S.makeProfile(E.presetFor(cj.layout), cj, cj.abbrev));
+      prof.custom = prof.custom || { id: cj.id, layout: cj.layout, doiPrefix: cj.doiPrefix, dateFormat: cj.dateFormat, citeVolumeItalic: cj.citeVolumeItalic };
+      return { value, layout: cj.layout, profile: prof, journalInfo: S.journalInfoOf(prof), label: cj.abbrev, custom: cj,
+        skeleton: async () => { const b = await SKDB.get(cj.id); if (!b) throw new Error("kerangka jurnal tambahan tidak ditemukan di penyimpanan add-in; tambahkan ulang dari file contoh"); return b; } };
+    }
+    return { value, layout: value, profile: genProfile(value), journalInfo: {}, label: ((E.presetFor(value) || {}).journal || {}).abbrev || value.toUpperCase(),
+      skeleton: async () => { const r = await fetch(D.SKELETONS[value] + "?v=" + GEN_VER); if (!r.ok) throw new Error(`kerangka template tidak bisa dimuat (HTTP ${r.status})`); return r.arrayBuffer(); } };
   }
   function genSrcName() {
     if (!gen.useOpen && gen.file) return gen.file.name;
     try { const u = Office.context.document.url; if (u) return decodeURIComponent(u.split(/[\\/]/).pop()); } catch (e) { /* */ }
     return "naskah.docx";
   }
-  function genOutName() { return `${genSrcName().replace(/\.docx?$/i, "")}_${($("#genJournal").value || "template").toUpperCase()}.docx`; }
+  function genOutName() { let lb = "TEMPLATE"; try { lb = genTarget().label; } catch (e) { /* */ } return `${genSrcName().replace(/\.docx?$/i, "")}_${lb.replace(/[^\w-]+/g, "")}.docx`; }
   function genRenderSrc() {
     const open = gen.useOpen && state.inWord;
     $("#genSrcName").textContent = open ? "dokumen yang sedang terbuka" : gen.file ? gen.file.name : "belum dipilih";
@@ -1261,7 +1314,8 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
         ${sx.found ? "" : `<textarea class="s-text" rows="3" placeholder="Bagian ini tidak ada di naskah. Tempel/ketik isinya di sini, atau kosongkan untuk memakai teks contoh.">${esc(f.sections[sx.key] || "")}</textarea>`}
       </div>`;
     }).join("");
-    const jinfo = ((window.TplDocgen && window.TplDocgen.JOURNAL_INFO) || {})[$("#genJournal").value] || {};
+    let lay = $("#genJournal").value; try { lay = genTarget().layout; } catch (e) { /* */ }
+    const jinfo = ((window.TplDocgen && window.TplDocgen.JOURNAL_INFO) || {})[lay] || {};
     const cite = (jinfo.front || "jepsi") === "jepsi";
     const extras = gen.a.extras.length ? `<p class="hint">Bagian tambahan dari naskah (diletakkan sebelum REFERENCES): ${gen.a.extras.map((x) => esc(x.title)).join(", ")}.</p>` : "";
     const nMissing = ["title", "people", "email", "abstract", "keywords"].filter((k) => genStatus(k) === "contoh").length + gen.a.sections.filter((x) => !x.found && !(f.sections[x.key] || "").trim()).length;
@@ -1398,7 +1452,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     $("#genCheckOut").innerHTML = '<p class="hint">Membaca naskah…</p>';
     try {
       const source = await genSource();
-      gen.a = await D.analyze({ source, profile: genProfile($("#genJournal").value), JSZip: window.JSZip });
+      gen.a = await D.analyze({ source, profile: genTarget().profile, JSZip: window.JSZip });
       gen.form = genFormFrom(gen.a.meta);
       gen.result = null;
       genRenderCheck();
@@ -1450,18 +1504,17 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   async function genRun() {
     const D = window.TplDocgen;
     if (!gen.a || gen.busy) return;
-    const base = $("#genJournal").value;
-    if (!D.SKELETONS[base]) { toast("Template ini belum tersedia untuk Templating.", "err"); return; }
+    let T;
+    try { T = genTarget(); } catch (e) { toast(errMsg(e), "err"); return; }
+    if (!T.custom && !D.SKELETONS[T.layout]) { toast("Template ini belum tersedia untuk Templating.", "err"); return; }
     gen.busy = true; setBusy(true);
     const btn = $("#genRun"); btn.textContent = "Membuat…";
     try {
-      const skRes = await fetch(D.SKELETONS[base] + "?v=" + GEN_VER);
-      if (!skRes.ok) throw new Error(`kerangka template tidak bisa dimuat (HTTP ${skRes.status})`);
-      const sk = await skRes.arrayBuffer();
-      const r = await D.generate({ analysis: gen.a.analysis, skeleton: sk, profile: genProfile(base), base, JSZip: window.JSZip, meta: genMetaFromForm(), manualSections: gen.form.sections });
+      const sk = await T.skeleton();
+      const r = await D.generate({ analysis: gen.a.analysis, skeleton: sk, profile: T.profile, base: T.layout, journalInfo: T.journalInfo, JSZip: window.JSZip, meta: genMetaFromForm(), manualSections: gen.form.sections });
       const opt = { compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
       const [base64, blob] = await Promise.all([r.zip.generateAsync(Object.assign({ type: "base64" }, opt)), r.zip.generateAsync(Object.assign({ type: "blob" }, opt))]);
-      gen.result = { base64, blob, report: r.report, cite: ((D.JOURNAL_INFO[base] || {}).front || "jepsi") === "jepsi", journal: ((E.presetFor(base) || {}).journal || {}).abbrev || base.toUpperCase() };
+      gen.result = { base64, blob, report: r.report, cite: ((D.JOURNAL_INFO[T.layout] || {}).front || "jepsi") === "jepsi", journal: T.label };
       $("#genResult").innerHTML = genReport(gen.result);
       const o = $("#genOpen"); if (o) o.addEventListener("click", genOpen);
       $("#genSave").addEventListener("click", genSave);
@@ -1473,11 +1526,128 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       toast("Gagal membuat dokumen: " + errMsg(e), "err", 7000);
     } finally { gen.busy = false; setBusy(false); btn.textContent = "Buat dokumen Word"; }
   }
+  /* --- tambah jurnal dari file contoh --- */
+  const aj = { file: null, useOpen: false, built: null };
+  function ajRenderSrc() {
+    const open = aj.useOpen && state.inWord;
+    $("#ajSrcName").textContent = open ? "dokumen yang sedang terbuka" : aj.file ? aj.file.name : "belum dipilih";
+    $("#ajPick").textContent = aj.file ? "ganti file…" : "pilih file .docx…";
+    $("#ajUseOpen").classList.toggle("hidden", !state.inWord || open);
+  }
+  async function ajRead() {
+    const S = window.TplSkeleton;
+    if (!S) { toast("Modul templating belum termuat — muat ulang add-in.", "err"); return; }
+    if (!(aj.useOpen && state.inWord) && !aj.file) { toast("Pilih file naskah copyedit jurnal tersebut (.docx).", "err"); return; }
+    const out = $("#ajOut");
+    out.innerHTML = '<p class="hint">Membaca file contoh…</p>';
+    try {
+      const bytes = aj.useOpen && state.inWord ? await readOpenDocx() : await aj.file.arrayBuffer();
+      const zip = await window.JSZip.loadAsync(bytes);
+      const guess = await S.guessLayout(zip, window.JSZip);
+      if (guess && guess !== $("#ajLayout").value) { $("#ajLayout").value = guess; toast(`Tata letak contoh terdeteksi: seperti ${guess.toUpperCase()}.`, "ok"); }
+      if (!guess) toast("Pola halaman depan contoh tidak dikenali; pastikan file ini naskah copyedit final jurnal tersebut.", "err", 6000);
+      const r = await S.build({ sample: zip, layout: $("#ajLayout").value, JSZip: window.JSZip });
+      const skBytes = await r.zip.generateAsync({ type: "uint8array", compression: "DEFLATE" });
+      aj.built = { info: r.info, bytes: skBytes };
+      const i = r.info;
+      out.innerHTML = `
+        <div class="gitem">
+          <label class="ajrow">Nama jurnal<input type="text" id="ajName" value="${esc(i.journalName)}" placeholder="Nama lengkap jurnal (untuk To cite)"></label>
+          <label class="ajrow">Singkatan<input type="text" id="ajAbbrev" value="${esc(i.abbrev)}" placeholder="mis. STDS"></label>
+          ${i.layout === "jepsi" ? `<label class="ajrow">Awalan DOI<input type="text" id="ajDoi" value="${esc(i.doiPrefix)}" placeholder="10.xxxxx/singkatan"></label>` : ""}
+          <div class="sublbl">Judul bagian dari contoh</div>
+          <div class="ajchips">${i.sections.map((x) => `<span class="gchip ${x.key ? "ok" : ""}" title="${x.key ? "dikenali" : "bagian tambahan"}">${esc(x.title)}</span>`).join("")}</div>
+          <p class="hint m0">Ukuran kerangka ${fmtN(Math.round(skBytes.length / 1024))} KB${i.issue ? ` · header: ${esc(i.issue)}` : ""}${i.dateFormat ? ` · format tanggal: ${esc(i.dateFormat)}` : ""}. Data penulis & isi artikel contoh tidak ikut disimpan.</p>
+          ${i.warnings.length ? `<p class="warnline">${i.warnings.map(esc).join("<br>")}</p>` : ""}
+          <div class="btnrow"><button class="btn primary small" id="ajSave">Simpan jurnal</button></div>
+        </div>`;
+      $("#ajSave").addEventListener("click", ajSave);
+    } catch (e) {
+      aj.built = null;
+      out.innerHTML = `<p class="warnline">Gagal membaca contoh: ${esc(errMsg(e))}</p>`;
+    }
+  }
+  async function ajSave() {
+    const S = window.TplSkeleton;
+    if (!aj.built) return;
+    const info = Object.assign({}, aj.built.info);
+    info.journalName = ($("#ajName").value || "").trim() || info.journalName;
+    info.abbrev = (($("#ajAbbrev").value || "").trim() || info.abbrev || "JURNAL").toUpperCase().replace(/\s+/g, "");
+    if ($("#ajDoi")) info.doiPrefix = ($("#ajDoi").value || "").trim().replace(/^https?:\/\/doi\.org\//i, "");
+    if (!info.journalName) { toast("Isi nama jurnal dulu.", "err"); return; }
+    info.id = info.abbrev.toLowerCase().replace(/[^a-z0-9]/g, "") + "-" + Date.now().toString(36);
+    let pname = info.abbrev, k = 2;
+    while (state.store.profiles[pname]) pname = info.abbrev + " " + k++;
+    try {
+      await SKDB.put(info.id, aj.built.bytes);
+      const prof = S.makeProfile(E.presetFor(info.layout), info, pname);
+      state.store.profiles[pname] = prof;
+      customJournals()[info.id] = { id: info.id, journalName: info.journalName, abbrev: info.abbrev, layout: info.layout, doiPrefix: info.doiPrefix,
+        dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, sections: info.sections, issue: info.issue, profileName: pname, created: new Date().toISOString().slice(0, 10) };
+      saveStore();
+      renderTemplate();
+      initGenJournals("custom:" + info.id);
+      aj.built = null; $("#ajOut").innerHTML = ""; $("#ajBox").open = false;
+      toast(`Jurnal ${info.abbrev} ditambahkan ke Templating (profil "${pname}" juga tersedia untuk Tempel & Rapikan).`, "ok", 6000);
+      if (gen.a) genCheck();
+    } catch (e) { toast("Gagal menyimpan jurnal: " + errMsg(e), "err", 7000); }
+  }
+  function renderCustomList() {
+    const host = $("#genCustomList");
+    const list = Object.values(customJournals());
+    if (!list.length) { host.innerHTML = ""; return; }
+    host.innerHTML = `<details class="gitem gcust"><summary class="ghead"><span class="gname">Jurnal tambahan</span><span class="gchip">${list.length}</span></summary>
+      ${list.map((c) => `<div class="tr" data-id="${esc(c.id)}"><span><b>${esc(c.abbrev)}</b> — ${esc(c.journalName)} <em>(seperti ${esc(c.layout.toUpperCase())}, ${esc(c.created || "")})</em></span>
+        <span class="tn"><button type="button" class="linkbtn cj-dl">unduh kerangka</button> · <button type="button" class="linkbtn cj-del">hapus</button></span></div>`).join("")}
+      <p class="hint m0">Jurnal tambahan tersimpan di add-in pada komputer/akun ini. "Unduh kerangka" untuk cadangan atau dibagikan.</p></details>`;
+    host.querySelectorAll(".tr").forEach((row) => {
+      const id = row.dataset.id, cj = customJournals()[id];
+      row.querySelector(".cj-dl").addEventListener("click", async () => {
+        try {
+          const b = await SKDB.get(id);
+          if (!b) throw new Error("kerangka tidak ditemukan");
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([b], { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+          a.download = `kerangka_${cj.abbrev}.docx`; document.body.appendChild(a); a.click();
+          setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+        } catch (e) { toast("Gagal mengunduh: " + errMsg(e), "err"); }
+      });
+      const del = row.querySelector(".cj-del");
+      del.addEventListener("click", async () => {
+        if (!del.dataset.sure) { del.dataset.sure = "1"; del.textContent = "klik lagi untuk menghapus"; setTimeout(() => { delete del.dataset.sure; del.textContent = "hapus"; }, 4000); return; }
+        await SKDB.del(id);
+        delete customJournals()[id];
+        saveStore();
+        initGenJournals();
+        toast(`Jurnal ${cj.abbrev} dihapus dari Templating. Profil "${cj.profileName}" tetap ada di daftar template (hapus di tab Template bila tidak dipakai).`, "ok", 6000);
+      });
+    });
+  }
+  function initGenJournals(select) {
+    const sel = $("#genJournal");
+    const cur = select || sel.value;
+    sel.innerHTML = genBases().map((b) => `<option value="${esc(b.base)}"${b.ready ? "" : " disabled"}>${esc(b.name)}${b.ready ? "" : " — segera"}</option>`).join("");
+    if (cur && [...sel.options].some((o) => o.value === cur && !o.disabled)) sel.value = cur;
+    renderCustomList();
+  }
+
   function initGen() {
     const sel = $("#genJournal");
-    sel.innerHTML = genBases().map((b) => `<option value="${esc(b.base)}"${b.ready ? "" : " disabled"}>${esc(b.name)}${b.ready ? "" : " — segera"}</option>`).join("");
     const act = state.profile && state.profile.base;
-    if (act && window.TplDocgen && window.TplDocgen.SKELETONS[act]) sel.value = act;
+    const actCustom = state.profile && state.profile.custom && customJournals()[state.profile.custom.id] ? "custom:" + state.profile.custom.id : "";
+    initGenJournals(actCustom || (act && window.TplDocgen && window.TplDocgen.SKELETONS[act] ? act : ""));
+    // tambah jurnal dari file contoh
+    aj.useOpen = false; ajRenderSrc();
+    $("#ajPick").addEventListener("click", () => $("#ajFile").click());
+    $("#ajUseOpen").addEventListener("click", () => { aj.useOpen = true; aj.file = null; ajRenderSrc(); });
+    $("#ajFile").addEventListener("change", (e) => {
+      const f = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!f) return;
+      if (!/\.docx$/i.test(f.name)) { toast("Pilih file Word .docx.", "err"); return; }
+      aj.file = f; aj.useOpen = false; ajRenderSrc(); ajRead();
+    });
+    $("#ajRead").addEventListener("click", ajRead);
     gen.useOpen = state.inWord;
     genRenderSrc();
     $("#genPick").addEventListener("click", () => $("#genFile").click());

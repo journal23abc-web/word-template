@@ -82,6 +82,39 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ").slice(0, 2).join(" ") + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // jurnal tambahan dari file contoh (TplSkeleton): STDS (tata letak JEPSI) + contoh JEPSI/IJOBER sendiri
+  global.TplDocgen = G;
+  const S = require("../src/skeleton.js");
+  const SK = [
+    { file: process.env.STDS || "/home/claude/fam/c.docx", layout: "jepsi", name: "STDS (contoh baru)", journal: "Social Transformation, Data and Society", abbrev: "STDS", doi: "10.66053/stds",
+      concl: "CONCLUSIONS", date: "January, 14 2026", leak: /Eyong|akorolly|Bamenda/ },
+    { file: path.join(dir, "t.docx"), layout: "jepsi", name: "JEPSI lewat file contoh", journal: "Journal of Education Psychology and Social Development", abbrev: "JEPSI", concl: "CONCLUSION", leak: /Nasreen|nasreengul|Taunsa/ },
+    { file: process.env.IJ_FIX1 || "/home/claude/ij/fix1.docx", layout: "ijober", name: "IJOBER lewat file contoh", abbrev: "IJOBER", concl: "4. CONCLUSIONS AND SUGGESTION", leak: /donnyarvisu|Leniwati/ },
+  ];
+  for (const c of SK) {
+    if (!fs.existsSync(c.file)) { console.log("lewati", c.name); continue; }
+    try {
+      assert.strictEqual(await S.guessLayout(fs.readFileSync(c.file), JSZip), c.layout, "tebakan tata letak");
+      const b = await S.build({ sample: fs.readFileSync(c.file), layout: c.layout, JSZip });
+      b.info.id = "t";
+      if (c.journal) assert.strictEqual(b.info.journalName, c.journal, "nama jurnal");
+      assert.strictEqual(b.info.abbrev, c.abbrev, "singkatan");
+      if (c.doi) assert.strictEqual(b.info.doiPrefix, c.doi, "awalan DOI");
+      const sk = await b.zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
+      assert.ok(sk.length < 600 * 1024, "kerangka terlalu besar: " + sk.length);
+      const prof = S.makeProfile(E.presetFor(c.layout), b.info, c.abbrev);
+      const r = await G.generate({ source: fs.readFileSync(path.join(dir, "m.docx")), skeleton: sk, profile: prof, JSZip, base: c.layout, journalInfo: S.journalInfoOf(prof) });
+      const all = await Promise.all(Object.keys(r.zip.files).filter((n) => /\.(xml|rels)$/.test(n)).map((n) => r.zip.file(n).async("string")));
+      assert.ok(!all.some((x) => c.leak.test(x)), "data penulis contoh terbawa");
+      const doc = all[Object.keys(r.zip.files).filter((n) => /\.(xml|rels)$/.test(n)).indexOf("word/document.xml")];
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
+      assert.ok(paras.includes(c.concl), "judul bagian dari contoh: " + c.concl);
+      if (c.date) assert.ok(paras.some((x) => x.endsWith(c.date)), "format tanggal contoh");
+      if (c.journal && c.layout === "jepsi") assert.ok(paras.some((x) => x.startsWith("To cite") && x.includes(c.journal) && (!c.doi || x.includes(c.doi))), "To cite memakai nama jurnal & DOI contoh");
+      assert.strictEqual(r.report.references, 88, "referensi 003");
+      console.log(`✓ ${c.name}: ${b.info.abbrev}, ${Math.round(sk.length / 1024)} KB, bagian: ${b.info.sections.map((x) => x.title).join(" | ")}`);
+    } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
+  }
   try {
     const f = path.join(dir, "m.docx");
     const r = await G.generate({ source: fs.readFileSync(f), skeleton: sk, profile: E.presetFor("jepsi"), JSZip, base: "jepsi", meta: {}, manualSections: { ai: "We used no AI tools." } });

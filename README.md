@@ -93,6 +93,14 @@ Setelah terpasang, tombol **Template Paste** muncul di tab **Home**.
 
 **IJOBER** (mengacu naskah copyedit *Copyediting IJOBER FIX1*, Kurniawan & Leniwati 2026): judul 14 pt, penulis bernomor urut (*Nama\*¹, Nama²*), afiliasi dikelompokkan dengan nomor penulisnya (*¹˒²Universitas …*), *\*e-mail* bertaut, tanggal *(Received: dd.mm.yyyy; Revised: …; Accepted: …)*, abstrak 10 pt, *Keywords* satu baris. Judul bagian bernomor (*1. INTRODUCTION* … *4. CONCLUSIONS AND SUGGESTION*, *REFERENCES*); sub-heading tingkat 2 diberi nomor ulang *2.1, 2.2 …* mengikuti bagiannya (bagian naskah yang digabung, mis. *Results* dan *Discussion*, menjadi *3.1*, *3.2* dengan sub-heading di bawahnya tanpa nomor); isi 11 pt spasi 3/3; tabel 10 pt bergaris atas–bawah; rumus berupa teks rata tengah tebal; kutipan wawancara menjorok 1 cm.
 
+**Tambah jurnal dari file contoh** (untuk jurnal yang tata letaknya sama dengan JEPSI atau IJOBER, tetapi header/footer, logo, nama jurnal, DOI, atau judul bagiannya berbeda — mis. *Social Transformation, Data and Society* yang sekeluarga dengan JEPSI):
+1. Di tab **Templating**, buka **+ Tambah jurnal dari file contoh**.
+2. Pilih **satu naskah copyedit (final)** jurnal tersebut (.docx), atau pakai dokumen yang sedang terbuka. Tata letak dasar (seperti JEPSI / seperti IJOBER) ditebak otomatis dan bisa diubah.
+3. Add-in membaca nama jurnal & awalan DOI (dari *To cite this article*), singkatan (dari URL jurnal di header), judul bagian (mis. *CONCLUSIONS*), format tanggal riwayat artikel, dan apakah volume ikut dicetak miring. Periksa/ubah, lalu klik **Simpan jurnal**.
+4. Jurnal baru muncul di pilihan **Template** Templating, dan profilnya juga tersedia di Tempel & Rapikan. Header, footer, logo, dan gaya diambil dari contoh; isi artikel dan data penulis contoh tidak ikut disimpan (catatan kaki, komentar, properti file, ekstensi seperti Paperpal, dan font tersemat dibuang).
+
+Jurnal tambahan tersimpan di add-in pada komputer/akun tersebut (IndexedDB). Daftar **Jurnal tambahan** menyediakan **unduh kerangka** (cadangan / dibagikan) dan **hapus**.
+
 **Bookmark & tautan sitasi** (JEPSI dan IJOBER, seperti naskah copyedit): setiap entri daftar pustaka diberi bookmark (*NamaTahun*, mis. *Kotb2020*), judul tabel/gambar *figtbl_tbl_1* / *figtbl_fig_1*; sitasi di teks — *(Kotb et al., 2020)*, *Turetken et al. (2020)*, *Kellett, Humphrey, & Sleeth (2006)*, *(IIA, 2020)* — serta sebutan *Table 1* / *Figure 1* ditautkan (biru) ke bookmark tersebut. Ringkasan hasil menyebutkan referensi yang tidak dikutip di teks dan sitasi yang tidak punya pasangan di daftar pustaka.
 
 Pola halaman depan yang dikenali: penulis dengan superskrip angka (Nama¹ … ¹Instansi), penulis dan instansi bergantian per baris, tabel penulis (nama di sel atas, instansi di sel bawahnya), afiliasi yang memuat e-mail/ORCID, tabel ARTICLE INFO / ABSTRACT, abstrak terstruktur (*Purpose – …*, label dibuat bold), keywords satu baris atau satu per baris, dan tanggal dalam berbagai format (mis. *Jun, 01 2026*, *25-06-2026*, *30.06.2026* → *June 1, 2026*).
@@ -116,6 +124,7 @@ manifest.xml          definisi add-in (ganti YOUR-SITE)
 src/taskpane.html     panel
 src/taskpane.js       antarmuka
 src/docgen.js         Templating: naskah .docx -> dokumen baru berformat template (tanpa Office.js)
+src/skeleton.js       Templating: membuat kerangka template jurnal baru dari satu naskah copyedit (tata letak JEPSI/IJOBER)
 src/meta.js           Templating: baca halaman depan naskah (judul, penulis vs instansi, e-mail, abstrak, keywords, tanggal)
 src/templates/        kerangka template per jurnal (jepsi.docx, ijober.docx: halaman depan berisi penanda {{TITLE}}, {{AUTHORS}}, … yang diisi add-in)
 src/vendor/jszip.min.js  pustaka ZIP (JSZip 3.10.1, MIT)
@@ -130,7 +139,17 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
-**v13.2:** Templating **IJOBER** (mengacu *Copyediting IJOBER FIX1*): halaman depan gaya IJOBER, judul bagian & sub-heading bernomor, rumus teks, kutipan wawancara. **Bookmark & tautan sitasi** otomatis untuk JEPSI dan IJOBER (sitasi → entri daftar pustaka, *Table/Figure N* → judul tabel/gambar). Pembacaan penulis dengan angka superskrip Unicode (*Raspati¹\**). Kolom tabel pendek tidak lagi terpotong.
+**v13.3:** **Tambah jurnal dari file contoh** di Templating: jurnal yang tata letaknya sama dengan JEPSI/IJOBER cukup ditambahkan dengan mengunggah satu naskah copyedit-nya (header, logo, nama jurnal, DOI, judul bagian, format tanggal diambil otomatis); profilnya juga bisa dipakai di Tempel & Rapikan.
+
+**v13.2:** Templating **IJOBER** (mengacu *Copyediting IJOBER FIX1*): halaman depan gaya IJOBER, judul bagian & sub-heading bernomor, rumus teks, kutipan wawancara. **Tambah jurnal dari file contoh** (untuk jurnal yang tata letaknya sama dengan JEPSI atau IJOBER, tetapi header/footer, logo, nama jurnal, DOI, atau judul bagiannya berbeda — mis. *Social Transformation, Data and Society* yang sekeluarga dengan JEPSI):
+1. Di tab **Templating**, buka **+ Tambah jurnal dari file contoh**.
+2. Pilih **satu naskah copyedit (final)** jurnal tersebut (.docx), atau pakai dokumen yang sedang terbuka. Tata letak dasar (seperti JEPSI / seperti IJOBER) ditebak otomatis dan bisa diubah.
+3. Add-in membaca nama jurnal & awalan DOI (dari *To cite this article*), singkatan (dari URL jurnal di header), judul bagian (mis. *CONCLUSIONS*), format tanggal riwayat artikel, dan apakah volume ikut dicetak miring. Periksa/ubah, lalu klik **Simpan jurnal**.
+4. Jurnal baru muncul di pilihan **Template** Templating, dan profilnya juga tersedia di Tempel & Rapikan. Header, footer, logo, dan gaya diambil dari contoh; isi artikel dan data penulis contoh tidak ikut disimpan (catatan kaki, komentar, properti file, ekstensi seperti Paperpal, dan font tersemat dibuang).
+
+Jurnal tambahan tersimpan di add-in pada komputer/akun tersebut (IndexedDB). Daftar **Jurnal tambahan** menyediakan **unduh kerangka** (cadangan / dibagikan) dan **hapus**.
+
+**Bookmark & tautan sitasi** otomatis untuk JEPSI dan IJOBER (sitasi → entri daftar pustaka, *Table/Figure N* → judul tabel/gambar). Pembacaan penulis dengan angka superskrip Unicode (*Raspati¹\**). Kolom tabel pendek tidak lagi terpotong.
 
 **v13.1:** Templating membaca **dokumen yang sedang terbuka** (tidak perlu upload) dan **memeriksa kelengkapan** naskah lebih dulu: judul, penulis, afiliasi, e-mail, abstrak, keywords, dan semua bagian template. Data halaman depan diambil dari naskah (penulis dan instansi dipisah otomatis, termasuk dengan nama negara); yang tidak ada bisa diisi manual, dan baru memakai data contoh bila tetap kosong. *To cite this article* disusun otomatis.
 

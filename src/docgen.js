@@ -998,16 +998,21 @@
 
   const capFirst = (k) => (k ? k[0].toUpperCase() + k.slice(1) : k);
   const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
-  /** "June 1, 2026" → "01.06.2026" (format tanggal IJOBER); teks lain dibiarkan */
-  function dateDMY(s) {
+  /** tanggal "June 1, 2026" → pola jurnal: "M D, YYYY" (bawaan), "M, DD YYYY", "M, D YYYY", "DD.MM.YYYY", "D M YYYY"; teks lain dibiarkan */
+  function fmtDate(s, fmt) {
     const m = /^([A-Za-z]+)\s+(\d{1,2}),\s*(\d{4})$/.exec(String(s || "").trim());
-    if (!m) return s;
+    if (!m || !fmt) return s;
     const mi = MONTHS_EN.indexOf(m[1].toLowerCase());
-    return mi < 0 ? s : `${String(m[2]).padStart(2, "0")}.${String(mi + 1).padStart(2, "0")}.${m[3]}`;
+    if (mi < 0) return s;
+    const M = MONTHS_EN[mi][0].toUpperCase() + MONTHS_EN[mi].slice(1), d = +m[2], dd = String(d).padStart(2, "0"), y = m[3];
+    return ({ "M D, YYYY": `${M} ${d}, ${y}`, "M, DD YYYY": `${M}, ${dd} ${y}`, "M, D YYYY": `${M}, ${d} ${y}`,
+      "DD.MM.YYYY": `${dd}.${String(mi + 1).padStart(2, "0")}.${y}`, "D M YYYY": `${d} ${M} ${y}` })[fmt] || s;
   }
+  const dateDMY = (s) => fmtDate(s, "DD.MM.YYYY");
 
-  function fillFront(doc, m, journalName, style, ctx) {
-    if (style === "ijober") return fillFrontIjober(doc, m, ctx);
+  function fillFront(doc, m, journalName, jinfo, ctx) {
+    jinfo = jinfo || {};
+    if (jinfo.front === "ijober") return fillFrontIjober(doc, m, ctx, jinfo);
     const sameAff = m.affiliations.length;
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
     const ar = [];
@@ -1022,15 +1027,16 @@
     doc = replaceToken(doc, "EMAIL", [[{ text: m.email }]]);
     doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: capFirst(k) + (i < m.keywords.length - 1 ? ";" : ".") }]));
     doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }))));
-    doc = replaceToken(doc, "RECEIVED", [[{ text: m.history.received }]]);
-    doc = replaceToken(doc, "REVISED", [[{ text: m.history.revised }]]);
-    doc = replaceToken(doc, "ACCEPTED", [[{ text: m.history.accepted }]]);
+    const df = jinfo.dateFormat || "M D, YYYY";
+    doc = replaceToken(doc, "RECEIVED", [[{ text: fmtDate(m.history.received, df) }]]);
+    doc = replaceToken(doc, "REVISED", [[{ text: fmtDate(m.history.revised, df) }]]);
+    doc = replaceToken(doc, "ACCEPTED", [[{ text: fmtDate(m.history.accepted, df) }]]);
     const e = m.editorial;
     const t = m.citeTitle.replace(/\s+$/, "");
     doc = replaceToken(doc, "CITE", [[
       { text: `${m.citeAuthors} (${e.year}). ${t}${/[.?!]$/.test(t) ? "" : "."} ` },
-      { text: journalName, i: true },
-      { text: `, ${e.volume}(${e.number}), ${e.pages}. ${e.doi}` },
+      { text: journalName + (jinfo.citeVolumeItalic ? `, ${e.volume}` : ""), i: true },
+      { text: `${jinfo.citeVolumeItalic ? "" : `, ${e.volume}`}(${e.number}), ${e.pages}. ${e.doi}` },
     ]]);
     return doc;
   }
@@ -1039,7 +1045,8 @@
    * IJOBER: penulis bernomor urut ("Nama*1, Nama2"), afiliasi dikelompokkan dengan nomor penulisnya
    * ("1,2Universitas …"), "*e-mail: …" bertaut mailto, tanggal "dd.mm.yyyy", keywords satu baris dipisah "; ".
    */
-  function fillFrontIjober(doc, m, ctx) {
+  function fillFrontIjober(doc, m, ctx, jinfo) {
+    const df = (jinfo && jinfo.dateFormat) || "DD.MM.YYYY";
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
     const ar = [];
     m.authors.forEach((a, i) => {
@@ -1058,9 +1065,9 @@
     });
     doc = replaceToken(doc, "AFF", lines);
     doc = replaceToken(doc, "EMAIL", [[{ text: m.email, href: "mailto:" + m.email }]], ctx);
-    doc = replaceToken(doc, "RECEIVED", [[{ text: dateDMY(m.history.received) }]]);
-    doc = replaceToken(doc, "REVISED", [[{ text: dateDMY(m.history.revised) }]]);
-    doc = replaceToken(doc, "ACCEPTED", [[{ text: dateDMY(m.history.accepted) }]]);
+    doc = replaceToken(doc, "RECEIVED", [[{ text: fmtDate(m.history.received, df) }]]);
+    doc = replaceToken(doc, "REVISED", [[{ text: fmtDate(m.history.revised, df) }]]);
+    doc = replaceToken(doc, "ACCEPTED", [[{ text: fmtDate(m.history.accepted, df) }]]);
     doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }))));
     doc = replaceToken(doc, "KWLINE", [[{ text: m.keywords.join("; ") }]]);
     return doc;
@@ -1202,9 +1209,10 @@
       const lr = mar ? [/w:left="(\d+)"/.exec(mar[0]), /w:right="(\d+)"/.exec(mar[0])] : [];
       if (pg && lr[0] && lr[1]) ctx.textWidthTw = +pg[1] - +lr[0][1] - +lr[1][1];
     }
-    const jinfo = JOURNAL_INFO[opts.base] || opts.journalInfo || {};
+    // jurnal tambahan (dari file contoh) memakai aturan tata letak dasarnya + info sendiri (mis. awalan DOI)
+    const jinfo = Object.assign({}, JOURNAL_INFO[opts.base], opts.journalInfo);
     const metaIn = opts.meta || META().extractMeta(map);
-    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: JOURNAL_INFO[opts.base] || opts.journalInfo, base: opts.base });
+    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: jinfo, base: opts.base });
     const report = { front: meta.src, meta, outline: [], sections: [], extras: [], missing: [], manual: Object.keys(opts.manualSections || {}).filter((k) => textToBlocks(opts.manualSections[k]).length && !(A.map.parts[k] && A.map.parts[k].length)), log: map.log, tables: 0, figures: 0, equations: 0, references: 0, headings: 0, paragraphs: 0, title: "" };
     report.title = meta.title;
 
@@ -1281,7 +1289,7 @@
     const mk = /<w:p\b(?:(?!<w:p\b)[\s\S])*?\{\{BODY\}\}[\s\S]*?<\/w:p>/.exec(doc);
     if (!mk) throw new Error("Kerangka template tidak memiliki penanda isi {{BODY}}.");
     doc = doc.slice(0, mk.index) + parts.join("") + doc.slice(mk.index + mk[0].length);
-    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "", jinfo.front || "jepsi", ctx);
+    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "", Object.assign({ front: "jepsi" }, jinfo), ctx);
     // namespace yang dipakai XML salinan (gambar/rumus) tapi belum ada di kerangka
     const srcRoot = /<w:document\b[^>]*>/.exec(src.docXml);
     const dstRoot = /<w:document\b[^>]*>/.exec(doc);

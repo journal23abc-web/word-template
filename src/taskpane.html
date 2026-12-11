@@ -7,7 +7,7 @@
   <title>Template Paste</title>
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script src="license.js?v=1" data-produk="template"></script>
-  <link rel="stylesheet" href="taskpane.css?v=13.2" />
+  <link rel="stylesheet" href="taskpane.css?v=13.3" />
 </head>
 <body>
 <div class="app">
@@ -28,11 +28,30 @@
   <main id="tab-gen" class="panel hidden">
     <section class="feature gen-card">
       <div class="feature-title">Jadikan dokumen berformat template</div>
-      <p class="hint m0">Naskah yang sedang terbuka di Word dibaca dan dicek kelengkapannya, lalu dibuatkan <b>dokumen Word baru</b> berformat template (JEPSI atau IJOBER), lengkap dengan bookmark dan tautan sitasi ke daftar pustaka. Naskah asli tidak diubah. Isian yang tidak ada di naskah bisa diisi manual; bila dikosongkan, dipakai data contoh.</p>
+      <p class="hint m0">Naskah yang sedang terbuka di Word dibaca dan dicek kelengkapannya, lalu dibuatkan <b>dokumen Word baru</b> berformat template (JEPSI, IJOBER, atau jurnal tambahan Anda), lengkap dengan bookmark dan tautan sitasi ke daftar pustaka. Naskah asli tidak diubah. Isian yang tidak ada di naskah bisa diisi manual; bila dikosongkan, dipakai data contoh.</p>
       <div class="journalbar gen-journal">
         <label for="genJournal">Template</label>
         <select id="genJournal"></select>
       </div>
+      <details class="gaddj" id="ajBox">
+        <summary>+ Tambah jurnal dari file contoh</summary>
+        <p class="hint m0">Untuk jurnal yang tata letaknya sama dengan JEPSI atau IJOBER, tetapi header, logo, nama jurnal, DOI, atau judul bagiannya berbeda. Unggah <b>satu naskah copyedit (final)</b> jurnal tersebut; add-in mengambil header, footer, logo, gaya, dan judul bagiannya.</p>
+        <label class="ajrow">Tata letak dasar
+          <select id="ajLayout">
+            <option value="jepsi">Seperti JEPSI — judul di tengah, tabel ARTICLE INFO / ABSTRACT, To cite</option>
+            <option value="ijober">Seperti IJOBER — judul bagian bernomor, tanggal dd.mm.yyyy</option>
+          </select>
+        </label>
+        <div class="gen-src">
+          <span class="gen-src-lbl">Contoh:</span> <b id="ajSrcName">belum dipilih</b>
+          <button type="button" class="linkbtn" id="ajPick">pilih file .docx…</button>
+          <button type="button" class="linkbtn hidden" id="ajUseOpen">pakai dokumen terbuka</button>
+          <input type="file" id="ajFile" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        </div>
+        <div class="btnrow"><button class="btn small" id="ajRead">Baca contoh</button></div>
+        <div id="ajOut"></div>
+      </details>
+      <div id="genCustomList"></div>
       <div class="gen-src" id="genSrc">
         <span class="gen-src-lbl">Naskah:</span> <b id="genSrcName">dokumen yang sedang terbuka</b>
         <button type="button" class="linkbtn" id="genPick">pakai file .docx lain…</button>
@@ -238,12 +257,13 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="math.js?v=13.2"></script>
-  <script src="engine.js?v=13.2"></script>
-  <script src="check.js?v=13.2"></script>
-  <script src="word-ops.js?v=13.2"></script>
-  <script src="meta.js?v=13.2"></script>
-  <script src="docgen.js?v=13.2"></script>
-  <script src="taskpane.js?v=13.2"></script>
+  <script src="math.js?v=13.3"></script>
+  <script src="engine.js?v=13.3"></script>
+  <script src="check.js?v=13.3"></script>
+  <script src="word-ops.js?v=13.3"></script>
+  <script src="meta.js?v=13.3"></script>
+  <script src="docgen.js?v=13.3"></script>
+  <script src="skeleton.js?v=13.3"></script>
+  <script src="taskpane.js?v=13.3"></script>
 </body>
 </html>
