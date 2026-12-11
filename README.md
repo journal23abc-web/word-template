@@ -1,5 +1,9 @@
 # Template Paste — Add-in Word
 
+**JEPSI author website:** [Manuscript Template](src/jepsi.html) adds an English upload → edit → preview → download workflow for journal authors. It reuses the JEPSI engine and DOCX skeleton, processes manuscripts locally in the browser, and never fills missing data with examples. See [setup, behavior and limitations](AUTHOR-TOOL.md), including the export command for an OJS theme. The Word add-in described below keeps its existing workflow.
+
+The author page now inherits the journal favicon, Plus Jakarta Sans (or the selected journal typeface), colors and hero image. **Download DOCX** stays available; the additional **Submit Manuscript** action downloads the current file and continues to the journal's OJS submission page.
+
 Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Conclusion, References, …), lalu add-in menyesuaikan formatnya dengan template jurnal secara otomatis:
 
 - **Templating** (menu paling atas): buka naskah penulis di Word, lalu add-in **membaca dokumen yang sedang terbuka** (tanpa upload), **memeriksa kelengkapannya**, dan membuat **dokumen Word baru berformat template** (saat ini **JEPSI** dan **IJOBER**). Naskah asli tidak diubah. Yang dicek: judul, penulis, afiliasi/instansi, e-mail korespondensi, abstrak, keywords, serta bagian INTRODUCTION, METHOD, RESULTS AND DISCUSSION, CONCLUSION, AUTHOR CONTRIBUTION STATEMENT, AI DISCLOSURE STATEMENT, dan REFERENCES. Isian yang ditemukan bisa diubah; yang tidak ada bisa diisi manual (daftar penulis & instansi yang ditempel dipisah otomatis); bila tetap kosong, dipakai **data contoh**. Data redaksi (riwayat artikel, volume/nomor, halaman, DOI) tidak dicek: dipakai bila ada di naskah, selebihnya data contoh. *To cite this article* disusun otomatis (APA 7) dari penulis dan judul

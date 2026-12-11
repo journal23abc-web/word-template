@@ -456,7 +456,13 @@
           const k = hk.key;
           if (k === "abstract") { cur = "__abstract"; continue; }
           if (k === "keywords") { if (cur === "__abstract" || !cur || cur === "__front") { res.abstract.push(b); continue; } }
-          if (k === "appendix") { cur = "__skip"; res.log.push(`${hk.core} → dilewati (lampiran)`); continue; }
+          if (k === "appendix") {
+            if (profile.layout && profile.layout.keepAppendix) {
+              extra = { title: hk.core.toUpperCase(), blocks: [], afterReferences: true };
+              res.extras.push(extra); cur = "__extra"; res.log.push(`${hk.core} → lampiran dipertahankan`);
+            } else { cur = "__skip"; res.log.push(`${hk.core} → dilewati (lampiran)`); }
+            continue;
+          }
           if (k === "results" || k === "discussion") {
             if (has("rd")) { if (cur !== "rd") { cur = "rd"; if (!res.order.includes("rd")) res.order.push("rd"); } add(subHead(hk.core)); res.log.push(`${hk.core} → sub-heading di RESULTS AND DISCUSSION`); continue; }
           }
@@ -953,6 +959,9 @@
 
   /** lengkapi meta: isian kosong → data contoh. src[field] = "naskah" | "manual" | "contoh" */
   function resolveMeta(meta, opts) {
+    // Public author workflows must never invent authors, publication details,
+    // dates, or declarations. The Word add-in keeps its existing sample mode.
+    if (opts && opts.placeholders === "empty") return resolveEmptyMeta(meta);
     const M = META();
     const DUMMY = DUMMIES[(opts && opts.base) || "jepsi"] || DUMMY_JEPSI;
     meta = meta || {};
@@ -996,6 +1005,31 @@
     return r;
   }
 
+  function resolveEmptyMeta(meta) {
+    meta = meta || {};
+    const M = META(), clean = (v) => String(v || "").trim();
+    const r = {
+      title: clean(meta.title),
+      affiliations: (meta.affiliations || []).map(clean).filter(Boolean),
+      email: clean(meta.email),
+      keywords: (meta.keywords || []).map(clean).filter(Boolean),
+      abstract: (meta.abstract || []).filter((p) => p && p.some((x) => clean(x.text))),
+      history: {}, editorial: {}, src: Object.assign({}, meta.src || {}),
+    };
+    r.authors = (meta.authors || []).filter((a) => a && clean(a.name)).map((a) => ({
+      name: clean(a.name), corresponding: !!a.corresponding,
+      aff: (a.aff || []).map(Number).filter((n) => Number.isInteger(n) && n > 0 && n <= r.affiliations.length),
+    }));
+    ["received", "revised", "accepted"].forEach((k) => { r.history[k] = clean((meta.history || {})[k]); });
+    ["year", "volume", "number", "pages", "doi"].forEach((k) => { r.editorial[k] = clean((meta.editorial || {})[k]); });
+    if (r.editorial.doi && !/^https?:/i.test(r.editorial.doi)) r.editorial.doi = "https://doi.org/" + r.editorial.doi.replace(/^doi:\s*/i, "");
+    ["title", "authors", "affiliations", "email", "keywords", "abstract"].forEach((k) => { r.src[k] = r[k].length ? (r.src[k] || "naskah") : "kosong"; });
+    r.src.history = Object.values(r.history).some(Boolean) ? (r.src.history || "naskah") : "kosong";
+    r.citeAuthors = M ? M.apaAuthors(r.authors.map((a) => a.name)) : r.authors.map((a) => a.name).join(", ");
+    r.citeTitle = M ? M.sentenceCase(r.title) : r.title;
+    return r;
+  }
+
   const capFirst = (k) => (k ? k[0].toUpperCase() + k.slice(1) : k);
   const MONTHS_EN = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
   /** "June 1, 2026" → "01.06.2026" (format tanggal IJOBER); teks lain dibiarkan */
@@ -1006,7 +1040,7 @@
     return mi < 0 ? s : `${String(m[2]).padStart(2, "0")}.${String(mi + 1).padStart(2, "0")}.${m[3]}`;
   }
 
-  function fillFront(doc, m, journalName, style, ctx) {
+  function fillFront(doc, m, journalName, style, ctx, emptyPlaceholders) {
     if (style === "ijober") return fillFrontIjober(doc, m, ctx);
     const sameAff = m.affiliations.length;
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
@@ -1027,6 +1061,7 @@
     doc = replaceToken(doc, "ACCEPTED", [[{ text: m.history.accepted }]]);
     const e = m.editorial;
     const t = m.citeTitle.replace(/\s+$/, "");
+    if (emptyPlaceholders && ![m.title, m.citeAuthors, e.year, e.volume, e.number, e.pages].every(Boolean)) return replaceToken(doc, "CITE", []);
     doc = replaceToken(doc, "CITE", [[
       { text: `${m.citeAuthors} (${e.year}). ${t}${/[.?!]$/.test(t) ? "" : "."} ` },
       { text: journalName, i: true },
@@ -1204,7 +1239,7 @@
     }
     const jinfo = JOURNAL_INFO[opts.base] || opts.journalInfo || {};
     const metaIn = opts.meta || META().extractMeta(map);
-    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: JOURNAL_INFO[opts.base] || opts.journalInfo, base: opts.base });
+    const meta = resolveMeta(metaIn, { editorial: opts.editorial, headerInfo: await headerInfo(out), journalInfo: JOURNAL_INFO[opts.base] || opts.journalInfo, base: opts.base, placeholders: opts.placeholders });
     const report = { front: meta.src, meta, outline: [], sections: [], extras: [], missing: [], manual: Object.keys(opts.manualSections || {}).filter((k) => textToBlocks(opts.manualSections[k]).length && !(A.map.parts[k] && A.map.parts[k].length)), log: map.log, tables: 0, figures: 0, equations: 0, references: 0, headings: 0, paragraphs: 0, title: "" };
     report.title = meta.title;
 
@@ -1234,10 +1269,11 @@
       planned.push({ sec, title, items, synth });
     };
     sections.forEach((sec, i) => {
-      if (i === refsIdx) map.extras.forEach((x) => plan(null, x.title, x.blocks)); // bagian tambahan sebelum REFERENCES
+      if (i === refsIdx) map.extras.filter((x) => !x.afterReferences).forEach((x) => plan(null, x.title, x.blocks)); // bagian tambahan sebelum REFERENCES
       plan(sec, sec.title, map.parts[sec.key]);
     });
     if (refsIdx < 0) map.extras.forEach((x) => plan(null, x.title, x.blocks));
+    else map.extras.filter((x) => x.afterReferences).forEach((x) => plan(null, x.title, x.blocks));
     // sub-heading bernomor ("2.1 Research Design") mengikuti nomor judul bagian
     if (jinfo.numberSubheads) planned.forEach((p) => { const m = /^(\d+)\.\s/.exec(p.title); if (m && p.items) numberSubheads(p.items, m[1], p.synth); });
     // bookmark daftar pustaka/tabel/gambar + tautan sitasi
@@ -1250,7 +1286,7 @@
       first = false;
       parts.push(sectionHeadingXml(title, sec, profile));
       if (!items) {
-        parts.push(placeholderXml(placeholderFor[sec && sec.key] || `Content of the ${title.toLowerCase()} section.`, profile));
+        parts.push(opts.placeholders === "empty" ? blankXml(profile) : placeholderXml(placeholderFor[sec && sec.key] || `Content of the ${title.toLowerCase()} section.`, profile));
         if (sec && sec.key) report.missing.push(title);
         report.outline.push({ title, items: 0, kind: "placeholder" });
         return;
@@ -1281,7 +1317,7 @@
     const mk = /<w:p\b(?:(?!<w:p\b)[\s\S])*?\{\{BODY\}\}[\s\S]*?<\/w:p>/.exec(doc);
     if (!mk) throw new Error("Kerangka template tidak memiliki penanda isi {{BODY}}.");
     doc = doc.slice(0, mk.index) + parts.join("") + doc.slice(mk.index + mk[0].length);
-    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "", jinfo.front || "jepsi", ctx);
+    doc = fillFront(doc, meta, (profile.journal && profile.journal.name) || "", jinfo.front || "jepsi", ctx, opts.placeholders === "empty");
     // namespace yang dipakai XML salinan (gambar/rumus) tapi belum ada di kerangka
     const srcRoot = /<w:document\b[^>]*>/.exec(src.docXml);
     const dstRoot = /<w:document\b[^>]*>/.exec(doc);
