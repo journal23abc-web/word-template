@@ -6,6 +6,31 @@
   let current = null, loadId = 0, skeletonPromise = null, frameReady = null;
   const MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   const frame = $("#previewFrame");
+  const journal = window.JepsiAuthorContext.resolve(location.search, location.href);
+  applyJournalIdentity();
+
+  function applyJournalIdentity() {
+    const vars = { primary: "--accent", button: "--purple", deep: "--deep", background: "--canvas", tint: "--tint" };
+    Object.entries(vars).forEach(([key, css]) => document.documentElement.style.setProperty(css, journal.colors[key]));
+    document.documentElement.style.setProperty("--app-font", window.JepsiAuthorContext.FONTS[journal.font]);
+    document.documentElement.dataset.font = journal.font;
+    document.title = "Manuscript Template | " + journal.acronym;
+    $("#pageTitle").textContent = journal.name;
+    $("#journalLink").textContent = journal.acronym;
+    $("#journalLink").href = journal.journalUrl; $("#backLink").href = journal.journalUrl;
+    $("#continueSubmission").href = journal.submitUrl;
+    document.querySelectorAll("[data-journal-route]").forEach((link) => { link.href = window.JepsiAuthorContext.journalRoute(journal.journalUrl,link.dataset.journalRoute); });
+    const logo = $("#journalLogo"), fallback = $("#logoFallback");
+    fallback.textContent = journal.acronym; logo.alt = journal.acronym;
+    const noLogo = () => { logo.hidden = true; fallback.hidden = false; };
+    logo.addEventListener("error", noLogo);
+    if (journal.icon) { logo.src = journal.icon; $("#journalFavicon").href = journal.icon; }
+    else { noLogo(); $("#journalFavicon").removeAttribute("href"); }
+    if (journal.heroImage) {
+      const alpha = (hex, opacity) => (hex.length === 4 ? "#" + hex.slice(1).split("").map((c) => c + c).join("") : hex) + opacity;
+      $(".intro").style.backgroundImage = 'linear-gradient(90deg,' + alpha(journal.colors.deep,"f2") + ',' + alpha(journal.colors.button,"c2") + '),url(' + JSON.stringify(journal.heroImage) + ')';
+    }
+  }
 
   function showError(message) { $("#error").textContent = message || ""; $("#error").hidden = !message; }
   function errorMessage(error) {
@@ -66,8 +91,10 @@
 
   function requiredMissing(s) { return M.missing(s.model).filter((m) => m.required); }
   function updateDownload(s) {
-    $("#download").disabled = current !== s || s.loading || !s.result || s.result.rev !== s.rev || !!requiredMissing(s).length;
+    const disabled = current !== s || s.loading || !!s.submitting || !s.result || s.result.rev !== s.rev || !!requiredMissing(s).length;
+    $("#download").disabled = disabled; $("#submitManuscript").disabled = disabled;
     $("#download").title = requiredMissing(s).length ? "Add the article title, authors and abstract before downloading." : "Download the latest formatted manuscript";
+    $("#submitManuscript").title = requiredMissing(s).length ? "Add the article title, authors and abstract before continuing." : "Download your DOCX, then open the journal submission page";
   }
   function changed(s) {
     s.rev++; s.dirty = true;
@@ -290,6 +317,7 @@
       const s = { file, analysis: checked.analysis, model: M.create(checked), view: "metadata", rev: 0, result: null, running: null, timer: null, dirty: false, originals: new Map() };
       if (current) clearTimeout(current.timer);
       current = s;
+      $("#submissionNotice").hidden = true;
       $("#uploadPanel").hidden = true; $("#workspace").hidden = false;
       $("#fileName").textContent = file.name;
       $("#documentSummary").textContent = "JEPSI template · " + checked.sections.filter((x) => x.found).length + " sections detected";
@@ -305,10 +333,38 @@
     flushRich(s); showError("");
     if (requiredMissing(s).length) { showError("Add the article title, at least one author and an abstract before downloading."); $("#reviewPanel").open = true; return; }
     await regenerate(s);
-    if (current !== s || !s.result || s.result.rev !== s.rev) return;
+    if (current !== s || !s.result || s.result.rev !== s.rev) return false;
     const url = URL.createObjectURL(s.result.blob), link = document.createElement("a"); link.href = url; link.download = M.fileName(s.file.name); document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
     s.dirty = false; step("Download");
+    return true;
+  }
+
+  function submissionLock(s, locked) {
+    s.submitting = locked;
+    if (current !== s) return;
+    $("#panes").inert = locked; $("#replaceFile").disabled = locked;
+    $("#workspace").classList.toggle("submitting", locked);
+    $("#submitLabel").textContent = locked ? "Opening journal…" : "Submit Manuscript";
+    updateDownload(s);
+  }
+  async function submitManuscript() {
+    const s = current;
+    if (!s || s.submitting || requiredMissing(s).length) return;
+    submissionLock(s, true);
+    try {
+      if (!(await download()) || current !== s) { submissionLock(s, false); return; }
+      $("#submissionNotice").hidden = false;
+      $("#submissionStatus").textContent = "Your DOCX download has started. Opening the journal submission page…";
+      // A browser download has no completion event exposed to page scripts.
+      // Allow its handoff to the download manager before navigating away.
+      s.submissionTimer = setTimeout(() => {
+        if (current !== s) return;
+        try { location.assign(journal.submitUrl); }
+        catch (_) { $("#submissionStatus").textContent = "Your DOCX was prepared. Continue to the journal to upload it."; }
+        s.submissionFallback = setTimeout(() => { if (current === s) { submissionLock(s, false); $("#submissionStatus").textContent = "Continue to the journal and upload your downloaded DOCX to finish your submission."; } },2000);
+      },1200);
+    } catch (error) { submissionLock(s, false); showError(errorMessage(error)); }
   }
 
   function executeCommand(command, value) {
@@ -331,6 +387,7 @@
   document.addEventListener("dragover", (e) => e.preventDefault());
   document.addEventListener("drop", (e) => e.preventDefault());
   $("#download").addEventListener("click", download);
+  $("#submitManuscript").addEventListener("click", submitManuscript);
   $("#refreshPreview").addEventListener("click", () => { if (current) { showError(""); regenerate(current, true); } });
   $("#sectionSelect").addEventListener("change", (e) => { if (current) showView(current, e.target.value); });
   $("#reviewContent").addEventListener("click", (e) => { const button = e.target.closest("[data-view]"); if (button && current) { showView(current, button.dataset.view); setMobileView("editor"); $("#sectionSelect").focus(); } });
@@ -367,5 +424,4 @@
   $("#zoom").addEventListener("change", fitPreview);
   new ResizeObserver(fitPreview).observe($("#previewViewport"));
   window.addEventListener("beforeunload", (e) => { if (current && current.dirty) { e.preventDefault(); e.returnValue = ""; } });
-  try { const url = new URL(new URLSearchParams(location.search).get("return") || "", location.href); if (["https:", "http:"].includes(url.protocol) && url.origin === location.origin && !url.username && !url.password && url.pathname !== location.pathname) { $("#backLink").href = url.href; $("#journalLink").href = url.href; } } catch (_) { /* keep the journal link */ }
 })();

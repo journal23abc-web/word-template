@@ -6,7 +6,7 @@ const root = path.resolve(__dirname,".."), out = process.argv[2];
 if (!out) { console.error("Usage: node scripts/export-jepsi-author.js OUTPUT_DIRECTORY"); process.exit(1); }
 const target = path.resolve(out);
 if (target === root || target === path.join(root,"src")) throw new Error("Choose a separate output directory.");
-const files = ["author-editor.css","author-editor.js","author-model.js","engine.js","docgen.js","meta.js","math.js","vendor/jszip.min.js","vendor/docx-preview-0.4.1.min.js","vendor/docx-preview-LICENSE","templates/jepsi.docx"];
+const files = ["author-editor.css","author-fonts.css","author-editor.js","author-model.js","author-context.js","engine.js","docgen.js","meta.js","math.js","vendor/jszip.min.js","vendor/docx-preview-0.4.1.min.js","vendor/docx-preview-LICENSE","templates/jepsi.docx","images/jepsi-favicon.png",...fs.readdirSync(path.join(root,"src/fonts")).sort().map((f) => "fonts/"+f)];
 fs.mkdirSync(target,{recursive:true});
 const manifest = {};
 for (const [src,dest] of [["jepsi.html","index.html"],...files.map((f) => [f,f])]) {

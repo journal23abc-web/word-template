@@ -8,6 +8,8 @@ import pathlib
 import subprocess
 import tempfile
 import threading
+import time
+import urllib.parse
 import zipfile
 from xml.etree import ElementTree as ET
 from playwright.async_api import async_playwright
@@ -24,7 +26,23 @@ class Handler(http.server.SimpleHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def do_GET(self):
+        route = urllib.parse.urlsplit(self.path).path
+        if route == "/public/journals/5/favicon.png":
+            data=(ROOT / "src/images/jepsi-favicon.png").read_bytes()
+            self.send_response(200);self.send_header("Content-Type","image/png");self.end_headers();self.wfile.write(data)
+        elif route.endswith("/about/submissions"):
+            submission_visits.append({"path":route,"time":time.monotonic()})
+            if route.startswith("/blocked/"):
+                self.send_response(204);self.end_headers()
+            else:
+                body=b'<!doctype html><html lang="en"><title>Journal submission</title><h1>Journal submission page</h1><p>Upload your prepared manuscript in OJS.</p></html>'
+                self.send_response(200);self.send_header("Content-Type","text/html");self.end_headers();self.wfile.write(body)
+        else:
+            super().do_GET()
 
+
+submission_visits=[]
 server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Handler, directory=str(ROOT / "src")))
 threading.Thread(target=server.serve_forever, daemon=True).start()
 BASE = f"http://127.0.0.1:{server.server_port}"
@@ -71,7 +89,10 @@ async def main():
         page.on("pageerror", lambda e: errors.append(str(e)))
         page.on("request", lambda r: outgoing.append({"url": r.url, "method": r.method}) if r.url.startswith("http") and (not r.url.startswith(BASE + "/") or r.method != "GET") else None)
         await page.goto(BASE + "/jepsi.html?return=" + BASE + "/index.php/JEPSI")
+        await page.evaluate("document.fonts.ready")
         ok("English upload page without Office.js", await page.locator("html").get_attribute("lang") == "en" and await page.locator("#chooseFile").is_visible() and await page.evaluate("typeof Office === 'undefined'"))
+        ok("Journal typeface is actually loaded from bundled font files", await page.evaluate("document.fonts.check('600 14px \"Plus Jakarta Sans\"') && getComputedStyle(document.body).fontFamily.includes('Plus Jakarta Sans')"))
+        ok("Header uses the actual JEPSI favicon instead of a letter placeholder", await page.locator("#journalLogo").evaluate("el=>el.complete && el.naturalWidth === 500") and not await page.locator("#logoFallback").is_visible())
         ok("Journal return link stays on its installation", await page.locator("#backLink").get_attribute("href") == BASE + "/index.php/JEPSI")
         await page.screenshot(path=str(OUT / "upload-desktop.png"))
         await page.locator("#fileInput").set_input_files(str(SOURCE))
@@ -83,6 +104,7 @@ async def main():
         await page.screenshot(path=str(OUT / "editor-desktop.png"), full_page=True)
         await page.locator("[data-field='title']").fill("Edited title <script>alert('test')</script>")
         ok("Download is disabled while changes are pending", await page.locator("#download").is_disabled())
+        ok("Submit also waits for the latest generated revision", await page.locator("#submitManuscript").is_disabled())
         await ready(page)
         await page.locator("#sectionSelect").select_option("intro")
         intro = "This edited introduction must reach the final Word file. We updated the discussion of family support and learning, while preserving the academic meaning of this synthetic manuscript and its references."
@@ -174,6 +196,47 @@ async def main():
         ok("Mobile editing retains table and protected objects", await page.locator(".rich-editor table").is_visible() and await page.locator(".preserved-object").count() == 2)
         await page.screenshot(path=str(OUT / "editor-mobile.png"), full_page=True)
         ok("No uncaught browser errors or external manuscript requests", not errors and not outgoing)
+        await context.close()
+
+        # Real download followed by a real navigation, not a mocked callback.
+        context=await browser.new_context(viewport={"width":1440,"height":1000},accept_downloads=True)
+        page=await context.new_page()
+        downloads=[]
+        page.on("download",lambda d:downloads.append({"time":time.monotonic(),"name":d.suggested_filename}))
+        journal=BASE+"/ojs/index.php/JEPSI"
+        brand={"name":"Journal of Education Psychology and Social Development","acronym":"JEPSI","icon":BASE+"/public/journals/5/favicon.png","font":"inter","colors":{"button":"#4e4f86","deep":"#3f4070","background":"#f5f9f1"}}
+        url=BASE+"/jepsi.html?"+urllib.parse.urlencode({"return":journal,"brand":json.dumps(brand)})
+        await page.goto(url)
+        await page.evaluate("document.fonts.ready")
+        ok("Editor inherits the journal favicon and configurable typeface", await page.locator("#journalLogo").get_attribute("src") == brand["icon"] and await page.evaluate("document.fonts.check('600 14px Inter') && getComputedStyle(document.body).fontFamily.includes('Inter')"))
+        ok("Editor inherits the journal palette", await page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--purple').trim() === '#4e4f86'"))
+        await page.locator("#fileInput").set_input_files(str(SOURCE))
+        await ready(page)
+        ok("Download and Submit remain separate actions", await page.locator("#download").is_visible() and await page.locator("#submitManuscript").is_visible())
+        await page.locator("[data-field='title']").fill("Latest manuscript before submission")
+        await ready(page)
+        async with page.expect_download() as event:
+            await page.locator("#submitManuscript").click(click_count=2)
+        download=await event.value
+        await page.wait_for_url(journal+"/about/submissions",timeout=12000)
+        submitted=OUT/"submitted.docx"
+        await download.save_as(submitted)
+        ok("Submit downloads the current DOCX before opening the journal page", "Latest manuscript before submission" in docx_text(submitted) and downloads[0]["time"] <= submission_visits[-1]["time"])
+        ok("Repeated clicks do not create duplicate downloads", len(downloads)==1)
+        ok("Submission opens the correct journal route including its installation prefix", await page.locator("h1").inner_text()=="Journal submission page" and page.url==journal+"/about/submissions")
+        await context.close()
+
+        context=await browser.new_context(viewport={"width":390,"height":844},accept_downloads=True)
+        page=await context.new_page()
+        blocked=BASE+"/blocked/index.php/JEPSI"
+        await page.goto(BASE+"/jepsi.html?"+urllib.parse.urlencode({"return":blocked}))
+        await page.locator("#fileInput").set_input_files(str(SOURCE))
+        await ready(page)
+        async with page.expect_download() as event:
+            await page.locator("#submitManuscript").click()
+        await (await event.value).save_as(OUT/"navigation-blocked.docx")
+        await page.wait_for_function("!document.querySelector('#submitManuscript').disabled && !document.querySelector('#submissionNotice').hidden",timeout=12000)
+        ok("If navigation does not leave the editor, authors get a working continuation link", await page.locator("#continueSubmission").get_attribute("href")==blocked+"/about/submissions" and not await page.locator("#panes").evaluate("el=>el.inert"))
         await context.close()
         await browser.close()
     (OUT / "browser-result.json").write_text(json.dumps({"passed":passed,"count":len(passed),"errors":errors,"externalRequests":outgoing},indent=2))

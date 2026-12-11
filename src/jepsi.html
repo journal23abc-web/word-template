@@ -5,26 +5,29 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
   <meta name="description" content="Upload your Word manuscript, apply the JEPSI template, edit your content and download a formatted DOCX.">
-  <title>Manuscript Studio | JEPSI</title>
-  <link rel="stylesheet" href="author-editor.css?v=1.0.0">
+  <title>Manuscript Template | JEPSI</title>
+  <link id="journalFavicon" rel="icon" href="images/jepsi-favicon.png">
+  <link rel="stylesheet" href="author-fonts.css?v=1.1.0">
+  <link rel="stylesheet" href="author-editor.css?v=1.1.0">
   <script defer src="vendor/jszip.min.js"></script>
   <script defer src="vendor/docx-preview-0.4.1.min.js"></script>
   <script defer src="math.js"></script>
   <script defer src="engine.js"></script>
   <script defer src="meta.js"></script>
   <script defer src="docgen.js"></script>
-  <script defer src="author-model.js?v=1.0.0"></script>
-  <script defer src="author-editor.js?v=1.0.0"></script>
+  <script defer src="author-model.js?v=1.1.0"></script>
+  <script defer src="author-context.js?v=1.1.0"></script>
+  <script defer src="author-editor.js?v=1.1.0"></script>
 </head>
 <body>
   <header class="masthead">
-    <a class="brand" href="https://journal.globresco.com/index.php/JEPSI" id="journalLink"><span class="brand-mark" aria-hidden="true">J</span><span>JEPSI<span class="brand-caption">Manuscript Studio</span></span></a>
-    <a id="backLink" class="back-link" href="https://journal.globresco.com/index.php/JEPSI">Back to the journal <span aria-hidden="true">↗</span></a>
+    <nav class="journal-navigation" aria-label="Journal navigation"><a class="journal-acronym" id="journalLink" href="https://journal.globresco.com/index.php/JEPSI">JEPSI</a><a data-journal-route="" href="https://journal.globresco.com/index.php/JEPSI">Home</a><a data-journal-route="issue/current" href="https://journal.globresco.com/index.php/JEPSI/issue/current">Current</a><a data-journal-route="issue/archive" href="https://journal.globresco.com/index.php/JEPSI/issue/archive">Archives</a></nav>
+    <a id="backLink" class="back-link" href="https://journal.globresco.com/index.php/JEPSI">Back to the journal <svg class="arrow-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"/></svg></a>
   </header>
   <main>
     <section class="intro" aria-labelledby="pageTitle">
-      <div><span class="eyebrow">PREPARE YOUR MANUSCRIPT</span><h1 id="pageTitle">Your research. In JEPSI format.</h1><p>Upload a Word document, review the formatting, and make your final edits.</p></div>
-      <ol class="steps" aria-label="Formatting workflow"><li id="stepUpload" aria-current="step"><span>1</span> Upload</li><li id="stepEdit"><span>2</span> Edit &amp; preview</li><li id="stepDownload"><span>3</span> Download</li></ol>
+      <div class="intro-copy"><div class="intro-brand"><span class="brand-mark"><img id="journalLogo" src="images/jepsi-favicon.png" alt="JEPSI"><span id="logoFallback" hidden>JEPSI</span></span><span class="eyebrow">MANUSCRIPT TEMPLATE</span></div><h1 id="pageTitle">Journal of Education Psychology and Social Development</h1><p>Apply the journal template, review your manuscript, and prepare it for submission.</p></div>
+      <ol class="steps" aria-label="Formatting workflow"><li id="stepUpload" aria-current="step"><span>1</span> Upload</li><li id="stepEdit"><span>2</span> Edit &amp; preview</li><li id="stepDownload"><span>3</span> Download or submit</li></ol>
     </section>
     <div id="error" class="notice error" role="alert" hidden></div>
     <section id="uploadPanel" class="upload-panel" aria-labelledby="uploadTitle">
@@ -40,9 +43,11 @@
     <p id="loading" class="notice" role="status" hidden>Reading your manuscript and applying the JEPSI template…</p>
     <section id="workspace" hidden aria-label="Manuscript editor">
       <div class="document-bar">
-        <div class="document-name"><span class="file-badge" aria-hidden="true">W</span><div><strong id="fileName"></strong><span class="small muted" id="documentSummary"></span></div></div>
-        <div class="document-actions"><button class="button quiet" type="button" id="replaceFile">Choose another file</button><button class="button primary" type="button" id="download" disabled>Download DOCX <span aria-hidden="true">↓</span></button></div>
+        <div class="document-name"><span class="file-badge" aria-hidden="true">W</span><div><strong id="fileName"></strong><div class="file-meta"><span class="small muted" id="documentSummary"></span><button class="change-file" type="button" id="replaceFile">Choose another file</button></div></div></div>
+        <div class="document-actions"><button class="button quiet" type="button" id="download" disabled>Download DOCX <span aria-hidden="true">↓</span></button><button class="button primary" type="button" id="submitManuscript" disabled><span id="submitLabel">Submit Manuscript</span><svg class="arrow-icon" aria-hidden="true" viewBox="0 0 20 20"><path d="M5 15 15 5M5 5h10v10"/></svg></button></div>
       </div>
+      <p class="submission-help">Submit Manuscript downloads your formatted DOCX, then opens the journal submission page. Upload the file there to finish your submission.</p>
+      <div class="notice" id="submissionNotice" role="status" hidden><span id="submissionStatus"></span> <a id="continueSubmission" href="https://journal.globresco.com/index.php/JEPSI/about/submissions">Continue to the journal</a></div>
       <details class="review-panel" id="reviewPanel"><summary><span id="reviewSummary">Review detected sections</span><span class="small">Check manuscript</span></summary><div id="reviewContent"></div></details>
       <div id="importNotices" class="notice" hidden></div>
       <div class="mobile-tabs" role="group" aria-label="Workspace view"><button type="button" class="active" id="showEditor" aria-pressed="true">Edit manuscript</button><button type="button" id="showPreview" aria-pressed="false">Preview DOCX</button></div>
