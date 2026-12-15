@@ -13,7 +13,7 @@
   <ProviderName>Template Paste</ProviderName>
   <DefaultLocale>id-ID</DefaultLocale>
   <DisplayName DefaultValue="Template Paste" />
-  <Description DefaultValue="Tempel isi artikel per bagian dan otomatis diformat sesuai template jurnal: font, ukuran, spasi, sub-heading, referensi hanging, dan hitung kata." />
+  <Description DefaultValue="Tempel isi artikel per bagian dan otomatis diformat sesuai template jurnal: font, ukuran, spasi, sub-heading, referensi hanging, dan rumus." />
   <IconUrl DefaultValue="https://YOUR-SITE/assets/icon-32.png" />
   <HighResolutionIconUrl DefaultValue="https://YOUR-SITE/assets/icon-64.png" />
   <SupportUrl DefaultValue="https://YOUR-SITE/README.html" />

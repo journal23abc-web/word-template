@@ -11,14 +11,12 @@ Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Con
 - **Caption** (`Table 1.` / `Figure 1.` → label bold, judul normal; caption gaya APA dua baris "Figure 1" + judul italic otomatis digabung, dan italic pada judul caption dihilangkan), **Note.**, dan **tabel** yang ditempel (garis gaya APA, font 10 pt)
 - **Menambah, bukan mengganti**: isi masuk di bawah konten yang sudah ada pada bagian itu. Bila judul bagian belum ada, judulnya dibuat di urutan yang benar
 - **Abstrak**: kartu ABSTRACT mengganti teks di kotak abstrak (bukan menambah). Abstrak terstruktur (*Purpose – / Methodology – / Findings – …*) dikenali otomatis dari tempelan (juga *Design/methodology/approach:*, *Tujuan:*, dll.); labelnya dibuat **bold** dan pemisahnya diseragamkan sesuai template. Abstrak satu paragraf diformat sesuai ukuran dan perataan template. Baris *Keywords* di tempelan dilewati. Abstrak lama bisa dikembalikan, dan jumlah kata dibandingkan dengan batas abstrak jurnal
-- **Cek kesesuaian** (tab **Cek**): mencocokkan *To cite this article*, baik di badan dokumen, tabel, maupun footer, dengan artikelnya. Yang dicek: penulis (nama, urutan, inisial), judul, nama jurnal, volume/nomor, tahun, halaman (dibandingkan dengan nomor halaman awal dokumen), DOI (format, kelengkapan, kecocokan vX iY dan DOI di header), serta tanda baca (titik ganda, spasi ganda, placeholder). Juga memeriksa **article history**: tanggal terbaca dan valid, urutan Received ≤ Revised ≤ Accepted, dan jarak Received → Accepted **maks. 3 bulan** (bisa diubah per jurnal), tidak melewati bulan terbit, serta tanggal di masa depan. Selain itu memeriksa header/footer (placeholder "Author", "Title…", "XXXX"; running head penulis dan judul; nama jurnal) dan batas kata
 - **Hapus isi bagian**: kosongkan seluruh isi satu bagian di dokumen (atau semua bagian sekaligus) dengan judul bagian tetap ada, misalnya untuk mengganti Introduction dengan versi baru. Ada konfirmasi dan tombol **Kembalikan isi yang dihapus** (selama panel masih terbuka), dan Ctrl+Z tetap bisa dipakai
 - **Rapikan seluruh dokumen** (langkah 2 di menu Tempel & Rapikan): rapikan semua bagian di dokumen sekaligus, dengan ringkasan per bagian. Untuk **VOICE** juga: judul artikel dan garis ungu di atasnya, header & footer (halaman 1 dan 2 dst.), abstrak dirapikan (latar ungu muda, label *Purpose – …* bold, teks hitam 10 pt), judul KAPITAL lain di dalam Introduction–Discussion dijadikan sub-heading, dan baris kosong sebelum judul bagian dilengkapi
 - **Referensi ganda dihapus** saat Rapikan di bagian References: dikenali dari teks yang sama (walau beda huruf besar/tanda baca/DOI vs tanpa DOI), DOI yang sama, atau penulis pertama + tahun sama dengan isi ≥ 85% mirip. Yang dipertahankan versi yang lebih lengkap (ber-DOI). Pada gaya **IEEE bernomor**, yang pertama dipertahankan, nomor referensi diurutkan ulang, dan **sitasi [n] di badan artikel (termasuk tabel) ikut disesuaikan**, misalnya [1], [3] → [1] dan [2]–[4] → [1]–[3]
 - **Rapikan isi yang ada**: terapkan format template ke paragraf yang sudah terlanjur ditempel manual (italic tidak diubah), **termasuk tabel** di bagian itu: garis vertikal dihapus, garis gaya APA (atas, bawah judul kolom, bawah tabel), font & ukuran tabel, judul kolom bold, perataan sel. Baris rumus yang masih berupa teks juga diubah menjadi persamaan Word
 - **Kutipan langsung** (mis. kutipan wawancara “…” Guru, S1) dikenali dan diformat sesuai APA 7 (lihat di bawah)
 - **Rumus / persamaan** (tab **Rumus**): membuat, menyalin, dan menempel rumus sebagai **persamaan Word asli** (bisa diedit dengan Equation Editor), lengkap dengan nomor (1), (2) rata kanan. Lihat bagian *Rumus* di bawah
-- **Hitung kata** per bagian dan total terhadap batas jurnal (aturan bisa diatur per jurnal), plus abstrak
 - **Profil template**: semua angka bisa diubah, dan profil bisa diduplikat untuk jurnal lain (ekspor/impor JSON)
 
 **Kutipan langsung / wawancara mengikuti APA 7** (Publication Manual 8.27 & 8.36), bawaan untuk semua jurnal dan bisa diubah per jurnal di Template → Kutipan:
@@ -36,7 +34,6 @@ Tempel isi artikel per bagian (Introduction, Method, Results and Discussion, Con
 - **Rapikan isi yang ada** juga membetulkan rumus di bagian itu: baris rumus yang masih berupa teks biasa (mis. `Y = β0 + β1X1 + ε (1)`, termasuk subskrip/superskrip dari naskah) diubah menjadi persamaan Word bernomor sesuai template, dan nomor "(1)" yang terpisah di baris berikutnya digabung. Rumus Word yang sudah benar tidak diubah. Rumus berupa **objek MathType/Equation 3.0** atau gambar tidak bisa diubah otomatis; jumlahnya dilaporkan.
 - **Penomoran per jurnal** (Template → Rumus / persamaan): *(1) rata kanan* (bawaan; lebar halaman dibaca dari dokumen), *(1) langsung setelah rumus*, *penomoran Word 365 (#)*, atau tanpa nomor.
 
-**Batas kata diatur sendiri per jurnal** di tab **Hitung kata → Aturan hitung kata**: maksimal/minimal kata isi, maksimal kata abstrak, bagian mana yang ikut dihitung (mis. referensi, Author Contribution, AI Disclosure), dan teks tabel. 0 = tidak dibatasi.
 
 ---
 
@@ -107,7 +104,7 @@ Pola halaman depan yang dikenali: penulis dengan superskrip angka (Nama¹ … ¹
 
 Aturan pemetaan: judul tingkat atas dikenali dari cara naskah menulis judul bagiannya (Heading 1, atau teks KAPITAL bold). Judul tingkat atas lain setelah METHOD masuk ke RESULTS AND DISCUSSION sebagai sub-heading; *Results* dan *Discussion* terpisah digabung ke RESULTS AND DISCUSSION; Appendix dilewati.
 
-**Mode "Posisi kursor"**: isi disisipkan di posisi kursor, bukan di akhir bagian.
+**Mode "Posisi kursor"**: cukup satu kotak tempel, tanpa pembagian bagian. Letakkan kursor di dokumen, tempel isinya, lalu klik **Sisipkan di posisi kursor**; formatnya tetap mengikuti template.
 
 **Gambar** di tempelan diabaikan. Sisipkan gambar langsung di Word, lalu tempel caption-nya lewat add-in.
 
@@ -138,6 +135,8 @@ tests/                uji otomatis (Playwright)
 Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus sisipan terakhir" butuh WordApi 1.4 (Microsoft 365 / Word 2021).
 
 ## 6. Catatan versi
+
+**v14.0:** Tampilan baru: pita biru dengan judul tab, kartu mengambang, tombol aksi utama di dok bawah, dan rel ikon mengambang di kanan (gaya Cek Sitasi). Menu **Hitung kata** dan **Cek kesesuaian** dihapus. Di Tempel & Rapikan, mode **Posisi kursor** kini cukup satu kotak tempel tanpa pembagian bagian. **Rumus** diperkaya: perintah LaTeX baru (`\overbrace`, `\underbrace`, `\xrightarrow`, `\boxed`, `\overset`, `\underset`, `\cancel`, `\choose`, relasi dan panah tambahan), pustaka rumus bertambah (metrik klasifikasi & ML, MSE/RMSE/MAPE, ANOVA, kappa, Aiken V, dan lain-lain) dengan kotak pencarian, simbol cepat dikelompokkan per tab, dan deteksi baris rumus di tempelan lebih peka (nama variabel bergaris bawah seperti `clean_text`, nama fungsi seperti `softmax(…)`, rumus bernomor `(1)` setelah tab).
 
 **v13.3:** **Tambah jurnal dari file contoh** di Templating: jurnal yang tata letaknya sama dengan JEPSI/IJOBER cukup ditambahkan dengan mengunggah satu naskah copyedit-nya (header, logo, nama jurnal, DOI, judul bagian, format tanggal diambil otomatis); profilnya juga bisa dipakai di Tempel & Rapikan.
 

@@ -98,30 +98,76 @@
   }
 
   /* ---------------- tab ---------------- */
+  const TABS = ["gen", "paste", "math", "template"];
+  function showTab(name) {
+    document.querySelectorAll(".frail .tab").forEach((x) => { const on = x.dataset.tab === name; x.classList.toggle("active", on); x.setAttribute("aria-selected", on ? "true" : "false"); });
+    TABS.forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== name));
+    const btn = document.querySelector(`.frail .tab[data-tab="${name}"]`), panel = $("#tab-" + name);
+    $("#bandTitle").textContent = (btn && btn.dataset.title) || "";
+    $("#bandSub").textContent = (panel && panel.dataset.sub) || "";
+    $("#journalPill").classList.toggle("hidden", !(name === "paste" || name === "math"));
+    document.body.dataset.tab = name;
+    $("#content").scrollTop = 0;
+  }
   function initTabs() {
-    document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => {
-      document.querySelectorAll(".tab").forEach((x) => { x.classList.toggle("active", x === b); x.setAttribute("aria-selected", x === b ? "true" : "false"); });
-      $("#content").scrollTop = 0;
-      ["gen", "paste", "words", "check", "math", "template"].forEach((k) => $("#tab-" + k).classList.toggle("hidden", k !== b.dataset.tab));
-      if (b.dataset.tab === "words") recount();
-      if (b.dataset.tab === "check") renderCheckSettings();
-    }));
+    document.querySelectorAll(".frail .tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+    const cur = document.querySelector(".frail .tab.active");
+    showTab(cur ? cur.dataset.tab : "paste");
   }
 
   /* ---------------- mode sisip ---------------- */
   function initMode() {
     const hints = {
       section: "Isi ditambahkan di bawah konten yang sudah ada pada bagian tersebut. Judul bagian dibuat otomatis bila belum ada.",
-      cursor: "Isi disisipkan di posisi kursor. Bila kursor di baris kosong, isi masuk tepat di baris itu.",
+      cursor: "Isi disisipkan di posisi kursor, tanpa dibagi per bagian. Bila kursor di baris kosong, isi masuk tepat di baris itu.",
     };
     const sync = () => {
       document.querySelectorAll("#modeSeg button").forEach((b) => b.classList.toggle("on", b.dataset.mode === state.mode));
       $("#modeHint").textContent = hints[state.mode];
+      document.body.classList.toggle("mode-cursor", state.mode === "cursor");
+      document.body.classList.toggle("mode-section", state.mode !== "cursor");
     };
     document.querySelectorAll("#modeSeg button").forEach((b) => b.addEventListener("click", () => {
       state.mode = b.dataset.mode; state.profile.layout.insertMode = state.mode; saveStore(); sync();
     }));
     sync();
+  }
+
+  /* ---------------- mode posisi kursor: satu kotak tempel, tanpa pembagian bagian ---------------- */
+  const CUR = "_cursor";
+  const CUR_HINT = "Klik di sini lalu tekan Ctrl+V (⌘V)";
+  function renderCursor() {
+    const p = pend(CUR), host = $("#cursorPreview"), live = p.items.filter((i) => i.type !== "skip");
+    host.innerHTML = p.items.length ? `${p.images ? `<p class="warnline">${p.images} gambar di tempelan diabaikan — sisipkan gambar langsung di Word.</p>` : ""}<div class="preview"></div><div class="sec-meta">${summary(p.items)}</div>` : "";
+    if (p.items.length) renderPreview(host, CUR, renderCursor);
+    $("#cursorInsert").disabled = !live.length;
+    $("#cursorClear").disabled = !p.items.length;
+  }
+  function initCursor() {
+    const d = $("#cursorDrop");
+    d.addEventListener("paste", (ev) => {
+      ev.preventDefault();
+      const cd = ev.clipboardData || window.clipboardData;
+      const clip = { html: cd.getData("text/html") || "", text: cd.getData("text/plain") || cd.getData("Text") || "" };
+      const parsed = E.parseInput(clip, undefined, state.profile);
+      if (!parsed.blocks.length) { toast("Tidak ada teks yang terbaca dari clipboard.", "err"); return; }
+      const p = pend(CUR);
+      p.blocks = p.blocks.concat(parsed.blocks); p.images += parsed.images || 0;
+      reclassify(CUR); renderCursor();
+      d.classList.add("flash"); d.textContent = `✓ ${parsed.blocks.length} blok ditambahkan — tempel lagi untuk menambah`;
+      setTimeout(() => d.classList.remove("flash"), 1500);
+    });
+    d.addEventListener("keydown", (ev) => { if (!(ev.ctrlKey || ev.metaKey) && ev.key.length === 1) ev.preventDefault(); });
+    d.addEventListener("drop", (ev) => ev.preventDefault());
+    $("#cursorInsert").addEventListener("click", async () => {
+      const prev = state.mode;
+      state.mode = "cursor";
+      try { await doInsert([CUR]); } finally { state.mode = prev; }
+      renderCursor();
+      if (!state.pending[CUR]) d.textContent = CUR_HINT;
+    });
+    $("#cursorClear").addEventListener("click", () => { state.pending[CUR] = null; d.textContent = CUR_HINT; renderCursor(); });
+    renderCursor();
   }
 
   /* ---------------- kartu bagian ---------------- */
@@ -178,17 +224,21 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       card.dataset.key = s.key;
       const abs = s.kind === "abstract";
       const docPill = state.inWord ? (state.found[s.key] ? '<span class="pill indoc" title="Judul bagian ditemukan di dokumen">ada</span>'
-        : abs ? '<span class="pill new" title="Judul ABSTRACT tidak ditemukan; gunakan mode Posisi kursor">tidak ada</span>' : '<span class="pill new" title="Judul bagian akan dibuat otomatis">baru</span>') : "";
+        : abs ? '<span class="pill new" title="Judul ABSTRACT tidak ditemukan; abstrak disisipkan di posisi kursor">tidak ada</span>' : '<span class="pill new" title="Judul bagian akan dibuat otomatis">baru</span>') : "";
       const words = itemWords(p.items), absLim = +state.profile.limits.abstractWords || 0;
       const readyPill = !live.length ? "" : abs
         ? `<span class="pill ready${absLim && words > absLim ? " over" : ""}">${fmtN(words)}${absLim ? " / " + fmtN(absLim) : ""} kata</span>`
-        : `<span class="pill ready">${live.length} siap · ${fmtN(words)} kata</span>`;
+        : `<span class="pill ready" title="${fmtN(words)} kata">${live.length} blok</span>`;
+      const absAtCursor = abs && state.inWord && !state.found[s.key];
+      const node = live.length ? "n-rdy" : !state.inWord ? "n-miss" : state.found[s.key] ? "n-ok" : abs ? "n-bad" : "n-new";
+      const subline = live.length ? "siap disisipkan" : !state.inWord ? "belum ada tempelan" : state.found[s.key] ? "ada di dokumen" : abs ? "judul ABSTRACT tidak ditemukan" : "judul dibuat otomatis saat disisipkan";
       card.innerHTML = `
-        <div class="sec-head">
-          <svg class="chev" viewBox="0 0 16 16"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
-          <div class="sec-title">${esc(s.title)}</div>
+        <div class="sec-head" role="button" tabindex="0" aria-expanded="${state.open[s.key] ? "true" : "false"}">
+          <span class="node ${node}" aria-hidden="true">${live.length || (state.inWord && state.found[s.key]) ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>' : ""}</span>
+          <div class="sec-tx"><div class="sec-title">${esc(s.title)}</div><div class="sec-sub">${esc(subline)}</div></div>
           ${readyPill}
           ${docPill}
+          <svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>
         </div>
         <div class="sec-body">
           <div class="drop" contenteditable="true" spellcheck="false" data-key="${esc(s.key)}">Klik di sini lalu tekan Ctrl+V (⌘V) untuk menempel ${abs ? "abstrak (menggantikan abstrak yang ada di dokumen)" : "isi " + esc(titleCase(s.title))}</div>
@@ -196,7 +246,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
           <div class="preview ${p.items.length ? "" : "hidden"}"></div>
           <div class="sec-meta ${p.items.length ? "" : "hidden"}">${summary(p.items)}</div>
           <div class="sec-actions">
-            <button class="btn primary small act-insert" ${live.length ? "" : "disabled"}>${abs ? "Ganti abstrak di dokumen" : "Sisipkan ke dokumen"}</button>
+            <button class="btn primary small act-insert" ${live.length ? "" : "disabled"}>${absAtCursor ? "Sisipkan abstrak di posisi kursor" : abs ? "Ganti abstrak di dokumen" : "Sisipkan ke dokumen"}</button>
             ${abs && !(state.profile.abstract && state.profile.abstract.tidy) ? "" : '<button class="btn small act-reformat" title="Terapkan format template ke isi yang sudah ada di bagian ini">Rapikan isi yang ada</button>'}
             <button class="btn small ghost act-clear" ${p.items.length ? "" : "disabled"} title="Kosongkan tempelan di panel ini (dokumen tidak berubah)">Kosongkan tempelan</button>
           </div>
@@ -208,12 +258,21 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       host.appendChild(card);
       renderPreview(card, s.key);
 
-      card.querySelector(".sec-head").addEventListener("click", () => { state.open[s.key] = !state.open[s.key]; card.classList.toggle("open"); });
+      const head = card.querySelector(".sec-head");
+      const toggle = () => { state.open[s.key] = !state.open[s.key]; card.classList.toggle("open", !!state.open[s.key]); head.setAttribute("aria-expanded", state.open[s.key] ? "true" : "false"); };
+      head.addEventListener("click", toggle);
+      head.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); toggle(); } });
       const drop = card.querySelector(".drop");
       drop.addEventListener("paste", (ev) => onPaste(ev, s.key, drop));
       drop.addEventListener("keydown", (ev) => { if (!(ev.ctrlKey || ev.metaKey) && ev.key.length === 1) ev.preventDefault(); });
       drop.addEventListener("drop", (ev) => ev.preventDefault());
-      card.querySelector(".act-insert").addEventListener("click", () => doInsert([s.key]));
+      card.querySelector(".act-insert").addEventListener("click", async () => {
+        if (!absAtCursor) { doInsert([s.key]); return; }
+        // judul ABSTRACT tidak ada di dokumen: abstrak masuk di posisi kursor
+        const prev = state.mode;
+        state.mode = "cursor";
+        try { await doInsert([s.key]); } finally { state.mode = prev; }
+      });
       const rf = card.querySelector(".act-reformat");
       if (rf) rf.addEventListener("click", () => doReformat(s.key));
       card.querySelector(".act-clear").addEventListener("click", () => { state.pending[s.key] = null; renderSections(); });
@@ -243,7 +302,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     return parts.join(" · ") + (parts.length ? ". Ubah jenis lewat menu di kiri bila deteksi keliru." : "");
   }
 
-  function renderPreview(card, key) {
+  function renderPreview(card, key, rerender) {
     const p = pend(key);
     const box = card.querySelector(".preview");
     box.innerHTML = "";
@@ -260,6 +319,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       sel.value = typeKey(it);
       sel.addEventListener("change", () => {
         p.overrides[i] = sel.value; reclassify(key);
+        if (rerender) { rerender(); return; }
         const open = state.open[key]; renderSections(); state.open[key] = open;
       });
       const txt = document.createElement("div");
@@ -317,6 +377,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   function renderWhole() {
     const host = $("#wholeResult"), r = state.whole;
     $("#wholeActions").hidden = !r;
+    $("#wholeCard").classList.toggle("pasted", !!r);
     if (!r) { host.innerHTML = ""; return; }
     const rows = state.profile.sections.map((s) => {
       const p = state.pending[s.key];
@@ -340,7 +401,9 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       notes.push(sec ? `Judul "${u.title}" tidak ada di template → dijadikan sub-heading di ${sec.title}.` : `Judul "${u.title}" tidak ada di template → isinya dilewati.`);
     });
     if (r.images) notes.push(`${r.images} gambar diabaikan — sisipkan gambar langsung di Word.`);
-    host.innerHTML = `<ul class="wlist">${rows}</ul>` + (notes.length ? `<div class="wnotes">${notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>` : "");
+    const all = state.profile.sections.length, got = state.profile.sections.filter((s) => state.pending[s.key] && state.pending[s.key].items.length).length;
+    const cov = state.profile.sections.map((s) => `<span class="${state.pending[s.key] && state.pending[s.key].items.length ? "ok" : "miss"}" title="${esc(s.title)}"></span>`).join("");
+    host.innerHTML = `<div class="whead"><b>${got} / ${all}</b> bagian terbaca${got < all ? ` <span class="muted">· ${all - got} tidak ada di tempelan</span>` : ""}</div><div class="cov" aria-hidden="true">${cov}</div><ul class="wlist">${rows}</ul>` + (notes.length ? `<div class="wnotes">${notes.map((n) => `<p>${esc(n)}</p>`).join("")}</div>` : "");
   }
   async function wholeInsert() {
     if (!state.whole) return;
@@ -428,7 +491,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     $("#wholeClear").addEventListener("click", () => {
       state.profile.sections.forEach((x) => { state.pending[x.key] = null; });
       state.whole = null; state.wholeClip = null;
-      $("#wholeDrop").textContent = "Klik di sini lalu tekan Ctrl+V (⌘V) untuk menempel seluruh artikel";
+      $("#wholeDrop").textContent = "Klik di sini lalu tekan Ctrl+V (⌘V) untuk menempel seluruh naskah";
       renderWhole(); renderSections();
     });
   }
@@ -466,7 +529,6 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       toast(`✓ ${total} blok disisipkan. Total isi ${fmtN(c.total)}${c.limit ? " / " + fmtN(c.limit) : ""} kata${over ? " — MELEBIHI BATAS" : ""}.`
         + (afNo ? " AutoFit to contents belum didukung Word versi ini — lebar tabel dibiarkan (atur lewat Layout → AutoFit)." : "")
         + (eqText ? ` ${eqText} rumus ditolak Word sebagai persamaan dan disisipkan sebagai teks — blok barisnya lalu pakai Rumus → "Ubah teks terpilih jadi rumus".` : ""), over || eqText ? "err" : "ok", eqText ? 10000 : 6000);
-      if (!$("#tab-words").classList.contains("hidden")) renderCounts(c);
     } catch (e) {
       console.error(e);
       toast("Gagal menyisipkan: " + errMsg(e), "err");
@@ -561,145 +623,6 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   async function refreshScan() {
     if (!state.inWord) return;
     try { const r = await WordOps.scan(state.profile); state.found = r.found; state.lastCount = r.count; } catch (e) { console.warn(e); }
-  }
-
-  /* ---------------- hitung kata ---------------- */
-  async function recount() {
-    renderLimits();
-    if (!state.inWord) { renderCounts(null); return; }
-    try { state.lastCount = await WordOps.countWords(state.profile); renderCounts(state.lastCount); }
-    catch (e) { toast(errMsg(e), "err"); }
-  }
-
-  /** Aturan hitung kata — tersimpan per profil jurnal. */
-  function renderLimits() {
-    const L = state.profile.limits;
-    L.excludeKeys = L.excludeKeys || [];
-    const host = $("#limitSettings");
-    const unset = !L.bodyWords && !L.abstractWords && !L.minBodyWords;
-    const num = (k, label, step) => `<label for="lim_${k}">${label}</label><input type="number" min="0" step="${step}" id="lim_${k}" data-k="${k}" value="${+L[k] || 0}">`;
-    const chk = (id, label, on, attrs) => `<label for="${id}">${label}</label><input type="checkbox" id="${id}" ${attrs} ${on ? "checked" : ""}>`;
-    host.innerHTML = `<fieldset class="limits"><details ${unset || state.limitsOpen ? "open" : ""}>
-      <summary>Aturan hitung kata · ${esc(state.store.active.split(" (")[0])}</summary>
-      <div class="fgrid">
-        ${num("bodyWords", "Maksimal kata isi", 100)}
-        ${num("minBodyWords", "Minimal kata isi", 100)}
-        ${num("abstractWords", "Maksimal kata abstrak", 10)}
-        <div class="fdesc">0 = tidak dibatasi. Isi sesuai ketentuan jurnal; tersimpan untuk profil ini saja.</div>
-        ${chk("lim_tables", "Teks di dalam tabel ikut dihitung", L.countTables, 'data-b="countTables"')}
-        <div class="subhead">Bagian yang ikut dihitung</div>
-        ${state.profile.sections.filter((s) => s.kind !== "abstract").map((s) => {
-          const on = s.kind === "references" ? L.countReferences : !L.excludeKeys.includes(s.key);
-          return chk("lim_s_" + s.key, esc(s.title), on, `data-sec="${esc(s.key)}" data-ref="${s.kind === "references" ? 1 : ""}"`);
-        }).join("")}
-      </div></details></fieldset>
-      ${unset ? '<p class="warnline">Batas kata untuk jurnal ini belum diatur.</p>' : ""}`;
-    host.querySelector("details").addEventListener("toggle", (e) => { state.limitsOpen = e.target.open; });
-    host.querySelectorAll("input").forEach((inp) => inp.addEventListener("change", () => {
-      if (inp.dataset.k) L[inp.dataset.k] = Math.max(0, parseInt(inp.value, 10) || 0);
-      else if (inp.dataset.b) L[inp.dataset.b] = inp.checked;
-      else if (inp.dataset.sec) {
-        if (inp.dataset.ref) L.countReferences = inp.checked;
-        else {
-          L.excludeKeys = L.excludeKeys.filter((k) => k !== inp.dataset.sec);
-          if (!inp.checked) L.excludeKeys.push(inp.dataset.sec);
-        }
-      }
-      state.limitsOpen = true;
-      saveStore();
-      recount();
-    }));
-  }
-
-  function renderCounts(c) {
-    const T = $("#wordTotals"), W = $("#wordTable");
-    if (!c) { T.innerHTML = '<p class="hint">Buka di Word untuk menghitung kata dokumen.</p>'; W.innerHTML = ""; return; }
-    const card = (label, n, lim, min) => {
-      const over = lim && n > lim, under = min && n < min;
-      const pct = lim ? Math.min(100, (n / lim) * 100) : 0;
-      let info = lim ? "/ " + fmtN(lim) + " kata" : "kata";
-      if (over) info += " · lebih " + fmtN(n - lim);
-      else if (lim) info += " · sisa " + fmtN(lim - n);
-      if (under) info += " · kurang " + fmtN(min - n) + " dari minimal " + fmtN(min);
-      return `<div class="total-card ${over ? "over" : under ? "under" : ""}"><div class="of">${label}</div>
-        <div><span class="big">${fmtN(n)}</span> <span class="of">${info}</span></div>
-        ${lim ? `<div class="bar ${over ? "over" : ""}"><span style="width:${pct}%"></span></div>` : ""}</div>`;
-    };
-    T.innerHTML = card("Isi artikel (bagian yang dicentang)", c.total, c.limit, c.minLimit) + card("Abstrak", c.abstract, c.abstractLimit, 0);
-    W.innerHTML = `<table class="wtable">${c.sections.map((s) => `<tr class="${s.counted ? "" : "nc"}"><td>${esc(s.title)}</td><td class="n">${fmtN(s.words)}</td></tr>`).join("")}</table>
-      ${c.sections.length ? "" : '<p class="hint">Belum ada judul bagian yang dikenali di dokumen.</p>'}`;
-  }
-
-  /* ---------------- cek kesesuaian ---------------- */
-  function renderCheckSettings() {
-    const P = state.profile;
-    P.check = Object.assign({ maxMonths: 3, minDays: 0, requireRevised: true }, P.check || {});
-    P.journal = Object.assign({ name: "", abbrev: "" }, P.journal || {});
-    const host = $("#checkSettings");
-    host.innerHTML = `<fieldset class="limits"><details ${state.checkOpen ? "open" : ""}>
-      <summary>Aturan cek · ${esc(state.store.active.split(" (")[0])}</summary>
-      <div class="fgrid">
-        <label for="ck_journal" class="full">Nama jurnal (untuk dicocokkan dengan cite)</label>
-        <input type="text" id="ck_journal" class="full" value="${esc(P.journal.name)}">
-        <label for="ck_max">Maks. Received → Accepted (bulan)</label><input type="number" id="ck_max" min="0" step="1" value="${+P.check.maxMonths || 0}">
-        <label for="ck_min">Min. Received → Accepted (hari)</label><input type="number" id="ck_min" min="0" step="1" value="${+P.check.minDays || 0}">
-        <label for="ck_rev">Tanggal Revised wajib ada</label><input type="checkbox" id="ck_rev" ${P.check.requireRevised ? "checked" : ""}>
-        <div class="fdesc">0 bulan = jarak tidak dibatasi. Tersimpan untuk profil jurnal ini.</div>
-      </div></details></fieldset>`;
-    host.querySelector("details").addEventListener("toggle", (e) => { state.checkOpen = e.target.open; });
-    const save = () => {
-      P.journal.name = $("#ck_journal").value.trim();
-      P.check.maxMonths = Math.max(0, parseInt($("#ck_max").value, 10) || 0);
-      P.check.minDays = Math.max(0, parseInt($("#ck_min").value, 10) || 0);
-      P.check.requireRevised = $("#ck_rev").checked;
-      saveStore();
-      if (state.lastMeta) renderCheck(TplCheck.run(state.lastMeta, state.profile));
-    };
-    host.querySelectorAll("input").forEach((i) => i.addEventListener("change", save));
-  }
-
-  async function runCheck() {
-    if (!needWord()) return;
-    setBusy(true);
-    try {
-      state.lastMeta = await WordOps.collectMeta(state.profile);
-      renderCheck(TplCheck.run(state.lastMeta, state.profile));
-    } catch (e) { toast("Gagal memeriksa: " + errMsg(e), "err"); } finally { setBusy(false); }
-  }
-
-  function renderCheck(res) {
-    const F = res.findings;
-    const n = (l) => F.filter((f) => f.level === l).length;
-    $("#checkSummary").innerHTML = `<div class="chips">
-      <span class="chip error">✕ ${n("error")} perlu diperbaiki</span>
-      <span class="chip warn">⚠ ${n("warn")} perlu dicek</span>
-      <span class="chip ok">✓ ${n("ok")} sesuai</span></div>`;
-    const ICON = { ok: "✓", warn: "!", error: "✕", info: "i" };
-    const order = { error: 0, warn: 1, info: 2, ok: 3 };
-    const groups = [...new Set(F.map((f) => f.group))];
-    const p = res.parsed, c = p.cite || {};
-    const H = p.history || {};
-    const hd = (k) => (H[k] ? esc(H[k].text) + (H[k].date && !H[k].date.invalid ? ` <span class="of">(${TplCheck.fmtDate(H[k].date)})</span>` : "") : "—");
-    $("#checkResults").innerHTML = groups.map((g) => {
-      const list = F.filter((f) => f.group === g).sort((a, b) => order[a.level] - order[b.level]);
-      const bad = list.filter((f) => f.level === "error" || f.level === "warn").length;
-      return `<section class="cgroup"><h4>${esc(g)}<span class="cnt">${bad ? bad + " temuan" : "aman"}</span></h4>${list.map((f) =>
-        `<div class="finding ${f.level}"><span class="ic">${ICON[f.level]}</span><div><div class="ft">${esc(f.title)}</div>${f.detail ? `<div class="fd">${esc(f.detail)}</div>` : ""}</div></div>`).join("")}</section>`;
-    }).join("") + `<section class="cgroup"><details><summary style="padding:8px 10px;font-weight:600;font-size:12.5px;cursor:pointer">Data yang terbaca dari dokumen</summary>
-      <table class="parsed"><tbody>
-        <tr><td>Judul</td><td>${esc(p.title || "—")}</td></tr>
-        <tr><td>Penulis</td><td>${esc(p.authors.join("; ") || "—")}</td></tr>
-        <tr><td>Cite: penulis</td><td>${esc(c.authorsStr || "—")}</td></tr>
-        <tr><td>Cite: judul</td><td>${esc(c.title || "—")}</td></tr>
-        <tr><td>Cite: jurnal</td><td>${esc(c.journal || "—")}</td></tr>
-        <tr><td>Cite: vol(no), hlm</td><td>${esc((c.volume || "—") + "(" + (c.issue || "—") + "), " + (c.pageStart || "—") + "–" + (c.pageEnd || "—"))}</td></tr>
-        <tr><td>Cite: DOI</td><td>${esc(c.doi || "—")}</td></tr>
-        <tr><td>Header</td><td>${p.issue ? esc(`Vol. ${p.issue.volume}, No. ${p.issue.issue} ${p.issue.monthText || ""} ${p.issue.year || ""}`) : "—"}${p.headerDoi ? "<br>" + esc(p.headerDoi) : ""}</td></tr>
-        <tr><td>Halaman awal</td><td>${p.startPage || "tidak terbaca"}</td></tr>
-        <tr><td>Received</td><td>${hd("received")}</td></tr>
-        <tr><td>Revised</td><td>${hd("revised")}</td></tr>
-        <tr><td>Accepted</td><td>${hd("accepted")}</td></tr>
-      </tbody></table></details></section>`;
   }
 
   /* ---------------- editor template ---------------- */
@@ -806,7 +729,10 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     const sel = $("#profileSelect");
     const opts = Object.keys(state.store.profiles).map((n) => `<option ${n === state.store.active ? "selected" : ""}>${esc(n)}</option>`).join("");
     sel.innerHTML = opts;
-    $("#journalSelect").innerHTML = opts;
+    $("#journalSelect").innerHTML = Object.keys(state.store.profiles).map((n) => `<option value="${esc(n)}" ${n === state.store.active ? "selected" : ""}>${esc(n.split(" (")[0])}</option>`).join("");
+    const short = state.store.active.split(" (")[0].replace(/[^A-Za-z0-9 ]/g, " ").trim();
+    const ws = short.split(/\s+/).filter(Boolean);
+    $("#profInitials").textContent = (ws.length > 1 ? ws[0][0] + ws[1][0] : short.slice(0, 2)).toUpperCase() || "TP";
     const form = $("#templateForm");
     form.innerHTML = "";
     GROUPS.forEach((g, gi) => {
@@ -927,8 +853,9 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       state.profile = E.mergeProfile(state.store.profiles[name]);
       saveStore(); renderTemplate();
       // isi yang sudah ditempel tetap ada, diklasifikasi ulang dengan aturan jurnal baru
-      Object.keys(state.pending).forEach((k) => { if (state.pending[k]) { if (sec(k)) reclassify(k); else state.pending[k] = null; } });
-      renderSections(); renderLimits(); refreshScan().then(renderSections);
+      Object.keys(state.pending).forEach((k) => { if (state.pending[k]) { if (sec(k) || k === CUR) reclassify(k); else state.pending[k] = null; } });
+      renderCursor();
+      renderSections(); refreshScan().then(renderSections);
       if (state.wholeClip) splitWholeNow(state.wholeClip, true); // tempelan keseluruhan dipecah ulang dengan judul bagian jurnal baru
       toast("Template aktif: " + name.split(" (")[0]);
     };
@@ -962,8 +889,10 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       if (!(await ask("Kembalikan profil ini ke pengaturan bawaan " + pr.name.split(" (")[0] + "?"))) return;
       const keep = state.store.active;
       state.profile = E.clone(pr); state.profile.name = keep;
-      saveStore(); renderTemplate(); renderSections(); renderLimits(); toast("Profil dikembalikan ke bawaan.");
+      saveStore(); renderTemplate(); renderSections(); toast("Profil dikembalikan ke bawaan.");
     });
+    document.querySelectorAll(".menu .menu-list button").forEach((b) => b.addEventListener("click", () => { const d = b.closest("details"); if (d) d.open = false; }));
+    document.addEventListener("click", (ev) => document.querySelectorAll("details.menu[open]").forEach((d) => { if (!d.contains(ev.target)) d.open = false; }));
     const dlg = $("#jsonDialog");
     $("#profExport").addEventListener("click", () => {
       $("#jsonTitle").textContent = "Ekspor profil — salin & simpan teks ini";
@@ -992,10 +921,31 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- tab Rumus ---------------- */
-  const SYMBOLS = [
-    ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["δ", "\\delta "], ["ε", "\\varepsilon "], ["θ", "\\theta "], ["λ", "\\lambda "], ["μ", "\\mu "], ["σ", "\\sigma "], ["χ", "\\chi "], ["Σ", "\\Sigma "],
-    ["x²", "^{2}"], ["xᵢ", "_{i}"], ["a⁄b", "\\frac{}{}"], ["√", "\\sqrt{}"], ["∑ⁿ", "\\sum_{i=1}^{n} "], ["x̄", "\\bar{}"], ["ŷ", "\\hat{}"],
-    ["×", "\\times "], ["·", "\\cdot "], ["±", "\\pm "], ["≤", "\\leq "], ["≥", "\\geq "], ["≠", "\\neq "], ["≈", "\\approx "], ["∞", "\\infty "], ["( )", "\\left(  \\right)"],
+  const SYMGROUPS = [
+    { name: "Yunani", items: [
+      ["α", "\\alpha "], ["β", "\\beta "], ["γ", "\\gamma "], ["δ", "\\delta "], ["ε", "\\varepsilon "], ["ζ", "\\zeta "], ["η", "\\eta "], ["θ", "\\theta "], ["κ", "\\kappa "], ["λ", "\\lambda "], ["μ", "\\mu "], ["ν", "\\nu "],
+      ["ξ", "\\xi "], ["π", "\\pi "], ["ρ", "\\rho "], ["σ", "\\sigma "], ["τ", "\\tau "], ["φ", "\\varphi "], ["χ", "\\chi "], ["ψ", "\\psi "], ["ω", "\\omega "],
+      ["Γ", "\\Gamma "], ["Δ", "\\Delta "], ["Θ", "\\Theta "], ["Λ", "\\Lambda "], ["Π", "\\Pi "], ["Σ", "\\Sigma "], ["Φ", "\\Phi "], ["Ψ", "\\Psi "], ["Ω", "\\Omega "],
+    ] },
+    { name: "Struktur", items: [
+      ["x²", "^{2}"], ["xᵢ", "_{i}"], ["xᵢʲ", "_{i}^{j}"], ["a⁄b", "\\frac{}{}"], ["√", "\\sqrt{}"], ["ⁿ√", "\\sqrt[n]{}"], ["∑ⁿ", "\\sum_{i=1}^{n} "], ["∏", "\\prod_{i=1}^{n} "],
+      ["∫", "\\int_{a}^{b} "], ["lim", "\\lim_{n \\to \\infty} "], ["log", "\\log "], ["ln", "\\ln "], ["exp", "\\exp\\left(  \\right)"], ["max", "\\max "], ["min", "\\min "], ["argmax", "\\arg\\max_{} "],
+      ["( )", "\\left(  \\right)"], ["[ ]", "\\left[  \\right]"], ["{ }", "\\left\\{  \\right\\}"], ["|x|", "\\left|  \\right|"], ["‖x‖", "\\lVert  \\rVert"], ["(ⁿₖ)", "\\binom{n}{k}"],
+      ["matriks", "\\begin{bmatrix} a & b \\\\ c & d \\end{bmatrix}"], ["kasus", "\\begin{cases}  & \\text{jika }  \\\\  & \\text{lainnya} \\end{cases}"], ["teks", "\\text{}"],
+    ] },
+    { name: "Operator", items: [
+      ["+", "+"], ["−", "-"], ["×", "\\times "], ["·", "\\cdot "], ["÷", "\\div "], ["±", "\\pm "], ["∓", "\\mp "], ["∗", "\\ast "], ["∘", "\\circ "], ["⊕", "\\oplus "], ["⊗", "\\otimes "], ["⊙", "\\odot "],
+      ["∂", "\\partial "], ["∇", "\\nabla "], ["∞", "\\infty "], ["…", "\\ldots "], ["⋯", "\\cdots "], ["′", "^{\\prime}"], ["°", "^{\\circ}"], ["%", "\\%"],
+    ] },
+    { name: "Relasi", items: [
+      ["=", "="], ["≠", "\\neq "], ["≈", "\\approx "], ["≡", "\\equiv "], ["∼", "\\sim "], ["≅", "\\cong "], ["∝", "\\propto "], ["<", "<"], [">", ">"], ["≤", "\\leq "], ["≥", "\\geq "], ["≪", "\\ll "], ["≫", "\\gg "],
+      ["∈", "\\in "], ["∉", "\\notin "], ["⊂", "\\subset "], ["⊆", "\\subseteq "], ["∪", "\\cup "], ["∩", "\\cap "], ["∅", "\\emptyset "], ["∀", "\\forall "], ["∃", "\\exists "], ["¬", "\\neg "], ["∧", "\\wedge "], ["∨", "\\vee "],
+      ["ℝ", "\\mathbb{R}"], ["ℕ", "\\mathbb{N}"], ["ℤ", "\\mathbb{Z}"], ["𝔼", "\\mathbb{E}"],
+    ] },
+    { name: "Panah & aksen", items: [
+      ["→", "\\rightarrow "], ["←", "\\leftarrow "], ["↔", "\\leftrightarrow "], ["⇒", "\\Rightarrow "], ["⇐", "\\Leftarrow "], ["⇔", "\\Leftrightarrow "], ["↦", "\\mapsto "], ["↑", "\\uparrow "], ["↓", "\\downarrow "],
+      ["x̄", "\\bar{}"], ["x̂", "\\hat{}"], ["x̃", "\\tilde{}"], ["ẋ", "\\dot{}"], ["ẍ", "\\ddot{}"], ["x⃗", "\\vec{}"], ["x̲", "\\underline{}"], ["⏞", "\\overbrace{}^{}"], ["⏟", "\\underbrace{}_{}"],
+    ] },
   ];
   const mathState = { mode: "display", last: null };
   const TM = () => window.TplMath;
@@ -1107,10 +1057,16 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     try { const n = await WordOps.nextEquationNumber(); $("#eqNumber").value = String(n); $("#eqNumber").dataset.touched = "1"; renderEqPreview(); toast("Nomor berikutnya: (" + n + ")"); }
     catch (e) { toast(errMsg(e), "err"); }
   }
-  function renderLibrary() {
+  function renderLibrary(q) {
     const host = $("#eqLibrary");
     const groups = {};
-    TM().LIBRARY.forEach((x, i) => (groups[x.group] = groups[x.group] || []).push([x, i]));
+    const norm = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const words = norm(q).split(/\s+/).filter(Boolean);
+    TM().LIBRARY.forEach((x, i) => {
+      const hay = norm(x.name + " " + x.group + " " + x.tex);
+      if (words.every((w) => hay.includes(w))) (groups[x.group] = groups[x.group] || []).push([x, i]);
+    });
+    if (!Object.keys(groups).length) { host.innerHTML = '<p class="hint m0">Tidak ada rumus yang cocok. Coba kata lain, mis. regresi, uji t, atau F1.</p>'; return; }
     host.innerHTML = Object.entries(groups).map(([g, xs]) => `<div class="libgroup"><div class="libtitle">${esc(g)}</div><div class="chips">${xs.map(([x, i]) => `<button type="button" class="chip" data-i="${i}" title="${esc(x.tex)}">${esc(x.name)}</button>`).join("")}</div></div>`).join("");
     host.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => {
       $("#eqInput").value = TM().LIBRARY[+b.dataset.i].tex;
@@ -1125,12 +1081,20 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     let t;
     ta.addEventListener("input", () => { mathState.grabbed = null; clearTimeout(t); t = setTimeout(renderEqPreview, 150); });
     ta.addEventListener("paste", onEqPaste);
-    $("#eqSymbols").innerHTML = SYMBOLS.map(([l, s], i) => `<button type="button" class="sym" data-i="${i}" title="${esc(s.trim())}">${esc(l)}</button>`).join("");
-    $("#eqSymbols").querySelectorAll(".sym").forEach((b) => b.addEventListener("click", () => insertAtCaret(ta, SYMBOLS[+b.dataset.i][1])));
+    const tabs = $("#eqSymTabs");
+    tabs.innerHTML = SYMGROUPS.map((g, i) => `<button type="button" role="tab" data-g="${i}" class="${i ? "" : "on"}" aria-selected="${i ? "false" : "true"}">${esc(g.name)}</button>`).join("");
+    const showSyms = (gi) => {
+      tabs.querySelectorAll("button").forEach((b) => { const on = +b.dataset.g === gi; b.classList.toggle("on", on); b.setAttribute("aria-selected", on ? "true" : "false"); });
+      $("#eqSymbols").innerHTML = SYMGROUPS[gi].items.map(([l, s], i) => `<button type="button" class="sym" data-i="${i}" title="${esc(s.trim())}">${esc(l)}</button>`).join("");
+      $("#eqSymbols").querySelectorAll(".sym").forEach((b) => b.addEventListener("click", () => insertAtCaret(ta, SYMGROUPS[gi].items[+b.dataset.i][1])));
+    };
+    tabs.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => showSyms(+b.dataset.g)));
+    showSyms(0);
+    $("#eqLibSearch").addEventListener("input", () => renderLibrary($("#eqLibSearch").value));
     document.querySelectorAll("#eqModeSeg button").forEach((b) => b.addEventListener("click", () => {
       mathState.mode = b.dataset.mode;
       document.querySelectorAll("#eqModeSeg button").forEach((x) => x.classList.toggle("on", x === b));
-      $("#eqNumRow").classList.toggle("hidden", mathState.mode === "inline");
+      $("#eqNumCard").classList.toggle("hidden", mathState.mode === "inline");
       renderEqPreview();
     }));
     $("#eqNumbering").addEventListener("change", renderEqPreview);
@@ -1667,6 +1631,24 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     document.querySelector('.tab[data-tab="gen"]').addEventListener("click", () => { if (!gen.checkedOnce && state.inWord) { gen.checkedOnce = true; genCheck(); } });
   }
 
+  /* ---------------- Templating: penanda langkah 1-2-3 ---------------- */
+  function syncStepper() {
+    const checked = !!$("#genCheckOut").innerHTML.trim(), made = !!$("#genResult").innerHTML.trim();
+    const cur = made ? 4 : checked ? 2 : 1;
+    document.querySelectorAll("#genSteps .step").forEach((x) => { const n = +x.dataset.step; x.classList.toggle("dn", n < cur || (made && n === 3)); x.classList.toggle("on", n === cur); });
+    document.querySelectorAll("#genSteps .sline").forEach((x) => x.classList.toggle("dn", +x.dataset.line < cur));
+    $("#genCheckCard").classList.toggle("hidden", !checked);
+    $("#genResultCard").classList.toggle("hidden", !made);
+    $("#genCheck").textContent = checked ? "Periksa ulang" : "Periksa naskah";
+    $("#genCheck").classList.toggle("primary", !checked || made);
+    $("#genCheck").classList.toggle("ghost", checked && !made);
+  }
+  function initStepper() {
+    const mo = new MutationObserver(syncStepper);
+    ["#genCheckOut", "#genResult"].forEach((q) => mo.observe($(q), { childList: true, subtree: false }));
+    syncStepper();
+  }
+
   /* ---------------- start ---------------- */
   function boot(inWord) {
     state.inWord = inWord;
@@ -1674,13 +1656,11 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     $("#profileLabel").textContent = state.store.active;
     $("#notInWord").classList.toggle("hidden", inWord);
     state.open[state.profile.sections[0] && state.profile.sections[0].key] = true;
-    initTabs(); initMode(); initProfiles(); initMath(); initWhole(); initGen();
-    renderTemplate(); renderSections(); renderLimits(); renderCounts(null);
+    initTabs(); initMode(); initProfiles(); initMath(); initWhole(); initGen(); initCursor(); initStepper();
+    renderTemplate(); renderSections(); renderWhole();
     $("#insertAll").addEventListener("click", () => doInsert(state.profile.sections.map((s) => s.key)));
     $("#undoLast").addEventListener("click", doUndo);
     $("#wipeAll").addEventListener("click", () => doWipe(state.profile.sections.filter((x) => x.kind !== "abstract").map((x) => x.key)));
-    $("#recount").addEventListener("click", recount);
-    $("#runCheck").addEventListener("click", runCheck);
     if (inWord) refreshScan().then(renderSections);
     if (state.store.upgraded && state.store.upgraded.length) {
       toast(`Template ${state.store.upgraded.join(", ")} diperbarui ke format terbaru.`, "ok", 6000);

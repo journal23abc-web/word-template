@@ -13,7 +13,7 @@
   <ProviderName>Template Paste</ProviderName>
   <DefaultLocale>id-ID</DefaultLocale>
   <DisplayName DefaultValue="Template Paste" />
-  <Description DefaultValue="Tempel isi artikel per bagian dan otomatis diformat sesuai template jurnal: font, ukuran, spasi, sub-heading, referensi hanging, dan hitung kata." />
+  <Description DefaultValue="Tempel isi artikel per bagian dan otomatis diformat sesuai template jurnal: font, ukuran, spasi, sub-heading, referensi hanging, dan rumus." />
   <IconUrl DefaultValue="https://journal23abc-web.github.io/word-template/assets/icon-32.png" />
   <HighResolutionIconUrl DefaultValue="https://journal23abc-web.github.io/word-template/assets/icon-64.png" />
   <SupportUrl DefaultValue="https://journal23abc-web.github.io/word-template/README.html" />

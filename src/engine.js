@@ -1055,16 +1055,45 @@
   /** Baris persamaan (mis. "Y = β0 + β1X1 + ε" atau "… (1)"). */
   const PLAIN_MATH = (s) => String(s).replace(/[\u{1D400}-\u{1D7FF}\u210E]/gu, (c) => c.normalize("NFKC"));
   const EQ_WORDS = new Set(["log", "ln", "exp", "sin", "cos", "tan", "max", "min", "lim", "sup", "inf", "det", "var", "cov", "corr", "prob", "sgn", "mod", "where", "whereas", "with", "dengan", "dimana", "which"]);
+  // kata "prosa" (>= 4 huruf) yang bukan nama fungsi (softmax(…)), bagian nama variabel (clean_text, h_final, Recall_c) atau singkatan
+  function proseWords(t) {
+    const out = [], re = /[A-Za-z][a-z]{3,}/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const w = m[0], a = t[m.index - 1] || "", z = t[m.index + w.length] || "";
+      if (EQ_WORDS.has(w.toLowerCase())) continue;
+      if (a === "_" || z === "_" || /[A-Za-z0-9]/.test(a) || /\s*\(/.test(t.slice(m.index + w.length, m.index + w.length + 2)) && !/^\s/.test(z) || z === "(") continue;
+      if (/[\u2080-\u209C\u1D62-\u1D6A\u2070-\u207F]/.test(z)) continue; // Precisionₖ
+      out.push({ w, at: m.index });
+    }
+    return out;
+  }
+  const RE_EQ_TAIL = /^(.*?\S)(?:\t+[\s]*|\s{2,})\((\d+[a-z]?)\)$/;
   function looksLikeEquation(text) {
     const t = PLAIN_MATH(text).replace(/^[\s•▪◦·\-–]+/, "").trim();
-    // kalimat/definisi ("Yit = District-level economic growth …", "Volume Loading (VOLLOADING = …)") bukan rumus
-    const prose = (t.match(/[A-Za-z][a-z]{3,}/g) || []).filter((w) => !EQ_WORDS.has(w.toLowerCase()));
-    if (prose.length >= 2 || (prose.length === 1 && t.indexOf(prose[0]) === 0 && /^[A-Za-z][a-z]{3,}\s/.test(t))) return /^\(\d+[a-z]?\)$/.test(t);
-    if (!t || countWords(t) > 30) return false;
+    if (!t) return false;
     if (/^\(\d+[a-z]?\)$/.test(t)) return true;
-    if (!/[=≤≥≈]/.test(t)) return false;
-    if (/\b(the|and|of|is|are|was|were|that|with|yang|dan|adalah)\b/i.test(t)) return false;
-    return /[+\-−×÷∑∏√∫^βαγδεθλμσπρτφχψω₀-₉]|\b[A-Za-z]\d|\b[A-Za-z]\s*[=+]/u.test(t);
+    // "… (1)" dipisah Tab/spasi lebar di akhir baris = nomor persamaan
+    const tail = RE_EQ_TAIL.exec(t);
+    const body = tail ? tail[1].trim() : t;
+    if (countWords(body) > 30) return false;
+    const rel = /[=≤≥≈≠≡∝]/.exec(body);
+    if (!rel) return false;
+    if (/\b(the|and|of|is|are|was|were|that|this|for|from|yang|dan|adalah|ini|untuk|pada)\b/i.test(body)) return false;
+    const prose = proseWords(body);
+    const lhs = body.slice(0, rel.index).trim(), rhs = body.slice(rel.index + 1);
+    const mathy = /[+\-−×÷∑∏√∫^βαγδεθλμσπρτφχψω₀-₉/·⋅*()\[\]|]|\b[A-Za-z]\d|\b[A-Za-z]\s*[=+]/u.test(body);
+    if (!prose.length) return mathy || !!tail;
+    // satu nama di ruas kiri ("Accuracy = …", "Precision = TP / (TP + FP)") dengan ruas kanan tanpa kata prosa
+    const lhsOne = /^[^\s]+$/.test(lhs) || /^[A-Z][a-z]+(?:\s?[A-Z][a-z]+)?$/.test(lhs);
+    const rhsProse = prose.filter((p) => p.at > rel.index);
+    if (lhsOne && !rhsProse.length && mathy) return true;
+    // bernomor (… (3)): rumus berisi nama variabel berupa kata ("ROA = Net Income / Total Assets   (3)")
+    if (tail && mathy && countWords(body) <= 16) return true;
+    // tanpa nomor: kata di ruas kanan boleh selama dipisah operator ("ROA = Net Income / Total Assets")
+    if (rhsProse.length && /[+\-−×÷/·⋅*]/.test(rhs) && !/[a-z]{4,} [a-z]{4,}/.test(rhs) && prose.length <= 6) return true;
+    if (prose.length === 1 && !(prose[0].at === 0 && /^[A-Za-z][a-z]{3,}\s/.test(t))) return mathy;
+    return false;
   }
 
   /** Baris atribusi kutipan (nama/peran partisipan) yang berdiri sendiri setelah kutipan. */

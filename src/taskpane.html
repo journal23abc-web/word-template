@@ -7,157 +7,163 @@
   <title>Template Paste</title>
   <script src="https://appsforoffice.microsoft.com/lib/1/hosted/office.js"></script>
   <script src="license.js?v=1" data-produk="template"></script>
-  <link rel="stylesheet" href="taskpane.css?v=13.3" />
+  <link rel="stylesheet" href="taskpane.css?v=14.0" />
 </head>
 <body>
 <div class="app">
   <div class="content" id="content">
-  <header class="top">
-    <div class="brand">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9 11h7M9 14h7M9 17h4" stroke="currentColor" stroke-width="1.6"/></svg>
-      <div>
-        <div class="brand-name">Template Paste</div>
-        <div class="brand-sub" id="profileLabel">—</div>
-      </div>
+  <header class="band">
+    <div class="bandtop"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M9 11h7M9 14h7M9 17h4"/></svg><span>Template Paste</span>
+      <label class="jpill" id="journalPill"><span class="sr">Jurnal</span><select id="journalSelect" aria-label="Jurnal untuk Tempel &amp; Rapikan dan Rumus"></select><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></label>
     </div>
+    <h1 class="btitle" id="bandTitle">Tempel &amp; Rapikan</h1>
+    <div class="bsub" id="bandSub"></div>
+    <span class="sr" id="profileLabel">—</span>
   </header>
 
-  <div id="notInWord" class="banner hidden">Mode pratinjau di browser — buka lewat Word untuk menyisipkan ke dokumen.</div>
+  <div class="col">
+  <div id="notInWord" class="banner hidden">Mode pratinjau di browser. Buka lewat Word untuk menyisipkan ke dokumen.</div>
 
   <!-- ============ TEMPLATING ============ -->
-  <main id="tab-gen" class="panel hidden">
-    <section class="feature gen-card">
-      <div class="feature-title">Jadikan dokumen berformat template</div>
-      <p class="hint m0">Naskah yang sedang terbuka di Word dibaca dan dicek kelengkapannya, lalu dibuatkan <b>dokumen Word baru</b> berformat template (JEPSI, IJOBER, atau jurnal tambahan Anda), lengkap dengan bookmark dan tautan sitasi ke daftar pustaka. Naskah asli tidak diubah. Isian yang tidak ada di naskah bisa diisi manual; bila dikosongkan, dipakai data contoh.</p>
-      <div class="journalbar gen-journal">
-        <label for="genJournal">Template</label>
-        <select id="genJournal"></select>
-      </div>
-      <details class="gaddj" id="ajBox">
-        <summary>+ Tambah jurnal dari file contoh</summary>
-        <p class="hint m0">Untuk jurnal yang tata letaknya sama dengan JEPSI atau IJOBER, tetapi header, logo, nama jurnal, DOI, atau judul bagiannya berbeda. Unggah <b>satu naskah copyedit (final)</b> jurnal tersebut; add-in mengambil header, footer, logo, gaya, dan judul bagiannya.</p>
-        <label class="ajrow">Tata letak dasar
-          <select id="ajLayout">
-            <option value="jepsi">Seperti JEPSI — judul di tengah, tabel ARTICLE INFO / ABSTRACT, To cite</option>
-            <option value="ijober">Seperti IJOBER — judul bagian bernomor, tanggal dd.mm.yyyy</option>
-          </select>
-        </label>
-        <div class="gen-src">
-          <span class="gen-src-lbl">Contoh:</span> <b id="ajSrcName">belum dipilih</b>
-          <button type="button" class="linkbtn" id="ajPick">pilih file .docx…</button>
-          <button type="button" class="linkbtn hidden" id="ajUseOpen">pakai dokumen terbuka</button>
-          <input type="file" id="ajFile" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+  <main id="tab-gen" class="panel hidden" data-sub="Naskah yang terbuka di Word dibuatkan dokumen baru berformat template, lengkap dengan bookmark dan tautan sitasi. Naskah asli tidak diubah.">
+    <div class="k stepper" id="genSteps" aria-label="Langkah Templating">
+      <span class="step on" data-step="1"><i>1</i>Pilih</span><span class="sline" data-line="1"></span>
+      <span class="step" data-step="2"><i>2</i>Periksa</span><span class="sline" data-line="2"></span>
+      <span class="step" data-step="3"><i>3</i>Buat</span>
+    </div>
+    <section class="k">
+      <div class="kh"><span class="tile2"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg></span><div class="khx"><div class="kt">Template &amp; naskah</div><div class="ks">Isian yang tidak ada di naskah bisa diisi manual; bila dikosongkan, dipakai data contoh.</div></div></div>
+      <div class="kb">
+        <label class="flabel" for="genJournal">Template jurnal</label>
+        <select id="genJournal" class="bigselect"></select>
+        <div id="genCustomList"></div>
+        <div class="srcbox" id="genSrc">
+          <span class="srcic"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 13h6M9 17h4"/></svg></span>
+          <div class="srcx"><div class="ks m0">Naskah sumber</div><b id="genSrcName">dokumen yang sedang terbuka</b></div>
+          <button type="button" class="linkbtn" id="genPick">ganti file…</button>
+          <button type="button" class="linkbtn hidden" id="genUseOpen">pakai dokumen terbuka</button>
+          <input type="file" id="genFile" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
         </div>
-        <div class="btnrow"><button class="btn small" id="ajRead">Baca contoh</button></div>
-        <div id="ajOut"></div>
-      </details>
-      <div id="genCustomList"></div>
-      <div class="gen-src" id="genSrc">
-        <span class="gen-src-lbl">Naskah:</span> <b id="genSrcName">dokumen yang sedang terbuka</b>
-        <button type="button" class="linkbtn" id="genPick">pakai file .docx lain…</button>
-        <button type="button" class="linkbtn hidden" id="genUseOpen">pakai dokumen terbuka</button>
-        <input type="file" id="genFile" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+        <details class="gaddj" id="ajBox">
+          <summary><span class="plus">+</span>Jurnal baru dari file contoh</summary>
+          <p class="hint m0">Untuk jurnal yang tata letaknya sama dengan JEPSI atau IJOBER, tetapi header, logo, nama jurnal, DOI, atau judul bagiannya berbeda. Unggah <b>satu naskah copyedit (final)</b> jurnal tersebut; add-in mengambil header, footer, logo, gaya, dan judul bagiannya.</p>
+          <label class="ajrow">Tata letak dasar
+            <select id="ajLayout">
+              <option value="jepsi">Seperti JEPSI — judul di tengah, tabel ARTICLE INFO / ABSTRACT, To cite</option>
+              <option value="ijober">Seperti IJOBER — judul bagian bernomor, tanggal dd.mm.yyyy</option>
+            </select>
+          </label>
+          <div class="gen-src">
+            <span class="gen-src-lbl">Contoh:</span> <b id="ajSrcName">belum dipilih</b>
+            <button type="button" class="linkbtn" id="ajPick">pilih file .docx…</button>
+            <button type="button" class="linkbtn hidden" id="ajUseOpen">pakai dokumen terbuka</button>
+            <input type="file" id="ajFile" class="hidden" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" />
+          </div>
+          <div class="btnrow"><button class="btn small" id="ajRead">Baca contoh</button></div>
+          <div id="ajOut"></div>
+        </details>
       </div>
-      <div class="btnrow">
-        <button class="btn primary" id="genCheck">Periksa naskah</button>
-      </div>
+    </section>
+    <section class="k gen-check-card" id="genCheckCard">
       <div id="genCheckOut"></div>
-      <div class="btnrow gen-go hidden" id="genGoRow">
-        <button class="btn primary" id="genRun">Buat dokumen Word</button>
-      </div>
+    </section>
+    <section class="k gen-result-card" id="genResultCard">
       <div id="genResult"></div>
     </section>
+    <div class="dock">
+      <button class="btn primary" id="genCheck">Periksa naskah</button>
+      <span class="dockgo hidden" id="genGoRow"><button class="btn primary" id="genRun">Buat dokumen Word</button></span>
+    </div>
   </main>
 
   <!-- ============ TEMPEL & RAPIKAN ============ -->
-  <main id="tab-paste" class="panel">
-    <div class="journalbar">
-      <label for="journalSelect">Jurnal</label>
-      <select id="journalSelect"></select>
-    </div>
-
-    <!-- 1. sekali tempel untuk seluruh artikel -->
-    <section class="feature" id="wholeCard">
-      <div class="feature-title"><span class="num">1</span>Tempel seluruh artikel</div>
-      <p class="hint m0">Salin seluruh naskah sekali saja (Ctrl+A, Ctrl+C), lalu tempel di sini. Isi dipecah otomatis menurut judul bagian (Heading 1, huruf KAPITAL) dan disiapkan ke tiap bagian di bawah.</p>
-      <div class="drop whole-drop" id="wholeDrop" contenteditable="true" spellcheck="false">Klik di sini lalu tekan Ctrl+V (⌘V) untuk menempel seluruh artikel</div>
-      <div id="wholeResult"></div>
-      <div class="btnrow" id="wholeActions" hidden>
-        <button class="btn primary" id="wholeInsert">Sisipkan semua ke dokumen</button>
-        <button class="btn ghost" id="wholeReview" title="Lihat dan ubah hasil deteksi tiap bagian">Periksa per bagian ↓</button>
-        <button class="btn ghost" id="wholeClear">Kosongkan tempelan</button>
-      </div>
-    </section>
-
-    <!-- 2. rapikan seluruh dokumen -->
-    <section class="feature tidy-card" id="tidyCard">
-      <div class="feature-title"><span class="num">2</span>Rapikan seluruh dokumen</div>
-      <p class="hint m0">Terapkan format template ke isi yang sudah ada di dokumen, semua bagian sekaligus: judul bagian, sub-heading, paragraf, caption, tabel, rumus, dan referensi (referensi ganda dihapus). Untuk VOICE juga judul artikel, abstrak (latar ungu, label bold), header & footer, dan garis-garis ungu template.</p>
-      <button class="btn" id="tidyAll">Rapikan seluruh dokumen</button>
-      <div id="tidyResult"></div>
-    </section>
-
-    <!-- 3. per bagian -->
-    <div class="feature-title sub" id="perSection"><span class="num">3</span>Tempel &amp; rapikan per bagian</div>
-    <div class="modebar">
-      <span class="lbl">Sisipkan di</span>
+  <main id="tab-paste" class="panel" data-sub="Tempel seluruh naskah sekali, lalu sisipkan ke tiap bagian template. Atau tempel langsung di posisi kursor.">
+    <div class="k modecard">
+      <span class="ks m0">Sisipkan di</span>
       <div class="seg" id="modeSeg">
         <button data-mode="section" class="on">Akhir bagian</button>
         <button data-mode="cursor">Posisi kursor</button>
       </div>
+      <p class="hint" id="modeHint">Isi ditambahkan di bawah konten yang sudah ada pada bagian tersebut. Judul bagian dibuat otomatis bila belum ada.</p>
     </div>
-    <p class="hint" id="modeHint">Isi ditambahkan di bawah konten yang sudah ada pada bagian tersebut. Judul bagian dibuat otomatis bila belum ada.</p>
 
-    <div id="sections"></div>
+    <!-- mode posisi kursor: satu kotak tempel, tanpa pembagian bagian -->
+    <section class="k only-cursor" id="cursorCard">
+      <div class="kh"><span class="tile2"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v16"/><path d="M8 4h8M8 20h8"/></svg></span><div class="khx"><div class="kt">Tempel di posisi kursor</div><div class="ks">Letakkan kursor di dokumen, tempel isinya di sini, lalu sisipkan. Format mengikuti template.</div></div></div>
+      <div class="kb">
+        <div class="drop cur-drop" id="cursorDrop" contenteditable="true" spellcheck="false">Klik di sini lalu tekan Ctrl+V (⌘V)</div>
+        <div id="cursorPreview"></div>
+      </div>
+    </section>
 
-    <div class="footer-actions">
-      <button class="btn primary" id="insertAll">Sisipkan semua bagian</button>
-      <button class="btn ghost" id="undoLast" title="Hapus konten yang terakhir disisipkan add-in ini">Hapus sisipan terakhir</button>
-      <button class="btn ghost danger" id="wipeAll" title="Hapus isi semua bagian di dokumen; judul-judul bagian tetap ada">Hapus isi semua bagian…</button>
+    <!-- 1. tempel seluruh naskah -->
+    <section class="k only-section" id="wholeCard">
+      <div class="whole-empty" id="wholeEmpty">
+        <div class="drop whole-drop" id="wholeDrop" contenteditable="true" spellcheck="false" aria-label="Tempel seluruh naskah di sini">Klik di sini lalu tekan Ctrl+V (⌘V) untuk menempel seluruh naskah</div>
+        <div class="whole-help">
+          <span class="whole-ic"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="4" width="12" height="17" rx="2"/><path d="M9 4V3h6v1"/><path d="M9 11h6M9 15h4"/></svg></span>
+          <b>Tempel seluruh naskah</b>
+          <span class="keys"><span class="kbd">Ctrl+A</span><span class="kbd">Ctrl+C</span>di naskah, lalu klik kotak ini dan <span class="kbd">Ctrl+V</span></span>
+        </div>
+      </div>
+      <div id="wholeResult"></div>
+      <div class="btnrow" id="wholeActions" hidden>
+        <button class="btn primary" id="wholeInsert">Sisipkan semua ke dokumen</button>
+        <button class="btn ghost" id="wholeReview" title="Lihat dan ubah hasil deteksi tiap bagian">Periksa per bagian</button>
+        <button class="ibtn plain" id="wholeClear" data-label="Kosongkan tempelan" aria-label="Kosongkan tempelan"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l5 5-10 10H6l-3-3z"/><path d="M14 18h7"/></svg></button>
+      </div>
+    </section>
+
+    <!-- 2. peta naskah (per bagian) -->
+    <section class="k only-section map-card" id="perSection">
+      <div class="kh"><span class="tile2"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h13"/></svg></span><div class="khx"><div class="kt">Peta naskah</div><div class="ks">Buka satu bagian untuk menempel atau merapikannya saja.</div></div></div>
+      <div class="tl" id="sections"></div>
+    </section>
+
+    <!-- 3. rapikan seluruh dokumen -->
+    <section class="k tidy-card" id="tidyCard">
+      <div class="kh"><span class="tile2"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4l6 6"/><path d="M17 7l-7 7"/><path d="M10 14l-5 1-2 6 6-2 1-5z"/></svg></span><div class="khx"><div class="kt">Rapikan seluruh dokumen</div><div class="ks">Format template diterapkan ke isi yang sudah ada: judul bagian, sub-heading, paragraf, caption, tabel, rumus, dan referensi (referensi ganda dihapus). Untuk VOICE juga judul, abstrak, header, footer, dan garis ungu.</div></div></div>
+      <div class="kb">
+        <button class="btn" id="tidyAll"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4l6 6"/><path d="M17 7l-7 7"/><path d="M10 14l-5 1-2 6 6-2 1-5z"/></svg>Rapikan seluruh dokumen</button>
+        <div id="tidyResult"></div>
+      </div>
+    </section>
+
+    <div class="dock">
+      <button class="btn primary only-section" id="insertAll">Sisipkan semua bagian</button>
+      <button class="btn primary only-cursor" id="cursorInsert">Sisipkan di posisi kursor</button>
+      <button class="ibtn" id="undoLast" data-label="Hapus sisipan terakhir" aria-label="Hapus sisipan terakhir"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="ibtn dg only-section" id="wipeAll" data-label="Hapus isi semua bagian di dokumen" aria-label="Hapus isi semua bagian di dokumen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/></svg></button>
+      <button class="ibtn plain only-cursor" id="cursorClear" data-label="Kosongkan tempelan" aria-label="Kosongkan tempelan"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3l5 5-10 10H6l-3-3z"/><path d="M14 18h7"/></svg></button>
     </div>
-  </main>
-
-  <!-- ============ HITUNG KATA ============ -->
-  <main id="tab-words" class="panel hidden">
-    <div class="row-between">
-      <p class="hint m0">Dihitung dari dokumen yang sedang terbuka.</p>
-      <button class="btn small" id="recount">Hitung ulang</button>
-    </div>
-    <div id="limitSettings"></div>
-    <div id="wordTotals"></div>
-    <div id="wordTable"></div>
-  </main>
-
-  <!-- ============ CEK KESESUAIAN ============ -->
-  <main id="tab-check" class="panel hidden">
-    <div class="row-between">
-      <p class="hint m0">Cocokkan <i>To cite this article</i>, article history, header/footer, dan batas kata dengan isi artikel.</p>
-      <button class="btn small primary" id="runCheck">Periksa</button>
-    </div>
-    <div id="checkSettings"></div>
-    <div id="checkSummary"></div>
-    <div id="checkResults"></div>
   </main>
 
   <!-- ============ RUMUS ============ -->
-  <main id="tab-math" class="panel hidden">
-    <p class="hint m0">Ketik atau tempel rumus — LaTeX (<code>\frac{a}{b}</code>), teks biasa (<code>Y = β0 + β1X1 + ε</code>), atau salin dari Word, ChatGPT, Wikipedia. Hasilnya persamaan Word asli yang bisa diedit.</p>
-    <div class="eq-editor">
-      <textarea id="eqInput" rows="3" spellcheck="false" placeholder="mis. Y = \beta_0 + \beta_1 X_1 + \varepsilon"></textarea>
-      <div class="eq-symbols" id="eqSymbols" aria-label="Simbol cepat"></div>
-      <div class="eq-preview" id="eqPreview" aria-live="polite"><span class="muted">Pratinjau rumus muncul di sini.</span></div>
-    </div>
-    <div class="eq-opts">
-      <div class="modebar">
-        <span class="lbl">Bentuk</span>
+  <main id="tab-math" class="panel hidden" data-sub="Ketik atau tempel rumus: LaTeX, teks biasa (Y = β0 + β1X1 + ε), atau salinan dari Word, ChatGPT, dan web. Hasilnya persamaan Word asli.">
+    <section class="k eq-card">
+      <div class="eq-head">
         <div class="seg" id="eqModeSeg">
           <button data-mode="display" class="on" title="Rumus di baris sendiri, di tengah">Baris sendiri</button>
           <button data-mode="inline" title="Rumus di dalam kalimat">Dalam kalimat</button>
         </div>
       </div>
-      <div class="eq-numrow" id="eqNumRow">
-        <label for="eqNumbering">Nomor</label>
-        <select id="eqNumbering">
+      <div class="eq-preview" id="eqPreview" aria-live="polite"><span class="muted">Pratinjau rumus muncul di sini.</span></div>
+      <div class="eq-copy">
+        <span class="ks m0">Salin sebagai</span>
+        <button class="chip" id="eqCopyTex">LaTeX</button>
+        <button class="chip" id="eqCopyMml">MathML</button>
+        <button class="chip" id="eqCopyUni">Teks</button>
+      </div>
+      <div class="eq-editor">
+        <textarea id="eqInput" rows="3" spellcheck="false" placeholder="mis. Y = \beta_0 + \beta_1 X_1 + \varepsilon"></textarea>
+      </div>
+      <div class="symtabs" id="eqSymTabs" role="tablist" aria-label="Kelompok simbol"></div>
+      <div class="eq-symbols" id="eqSymbols" aria-label="Simbol cepat"></div>
+    </section>
+    <section class="k" id="eqNumCard">
+      <div class="kh"><span class="tile2"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4L7 20M17 4l-2 16M4 9h16M3 15h16"/></svg></span><div class="khx"><div class="kt">Nomor rumus</div><div class="ks">Untuk rumus di baris sendiri.</div></div></div>
+      <div class="kb eq-numrow" id="eqNumRow">
+        <select id="eqNumbering" aria-label="Gaya nomor">
           <option value="profile">Ikuti template</option>
           <option value="tab">(1) rata kanan</option>
           <option value="after">(1) setelah rumus</option>
@@ -167,71 +173,61 @@
         <input id="eqNumber" type="text" inputmode="numeric" aria-label="Nomor rumus" placeholder="1" />
         <button class="btn small" id="eqAutoNum" title="Cari nomor rumus terakhir di dokumen">Auto</button>
       </div>
-    </div>
-    <div class="btnrow eq-actions">
+    </section>
+    <section class="k eq-lib-card">
+      <details class="eq-lib" open>
+        <summary><div class="kh"><span class="tile2"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg></span><div class="khx"><div class="kt">Pustaka rumus penelitian</div><div class="ks">Klik untuk memakai sebagai titik awal.</div></div><span class="chev"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></span></div></summary>
+        <div class="kb">
+          <input id="eqLibSearch" type="search" class="in" placeholder="Cari rumus, mis. F1, Slovin, regresi" aria-label="Cari rumus" />
+          <div id="eqLibrary"></div>
+        </div>
+      </details>
+    </section>
+    <div class="dock">
       <button class="btn primary" id="eqInsert">Sisipkan di kursor</button>
-      <button class="btn" id="eqConvert" title="Blok teks rumus di dokumen (mis. Y = a + bX (1)) lalu klik">Ubah teks terpilih jadi rumus</button>
-      <button class="btn" id="eqGrab" title="Klik/blok rumus di dokumen lalu klik untuk menyalinnya ke sini">Ambil rumus dari dokumen</button>
+      <button class="ibtn" id="eqConvert" data-label="Ubah teks terpilih jadi rumus" aria-label="Ubah teks terpilih jadi rumus"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h7M7.5 7v10"/><path d="M14 12h6M17 9l3 3-3 3"/></svg></button>
+      <button class="ibtn" id="eqGrab" data-label="Ambil rumus dari dokumen" aria-label="Ambil rumus dari dokumen"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v10M8 10l4 4 4-4"/><rect x="4" y="16" width="16" height="4" rx="1"/></svg></button>
     </div>
-    <div class="btnrow eq-copy">
-      <span class="lbl">Salin</span>
-      <button class="btn small" id="eqCopyTex">LaTeX</button>
-      <button class="btn small" id="eqCopyMml">MathML</button>
-      <button class="btn small" id="eqCopyUni">Teks</button>
-    </div>
-    <details class="eq-lib" open>
-      <summary>Pustaka rumus penelitian</summary>
-      <div id="eqLibrary"></div>
-    </details>
   </main>
 
   <!-- ============ TEMPLATE ============ -->
-  <main id="tab-template" class="panel hidden">
-    <div class="profilebar">
-      <select id="profileSelect" aria-label="Profil template"></select>
-      <div class="btnrow">
-        <button class="btn small" id="profDup">Duplikat</button>
-        <button class="btn small" id="profRename">Ganti nama</button>
-        <button class="btn small danger" id="profDelete">Hapus</button>
+  <main id="tab-template" class="panel hidden" data-sub="Atur format tiap jurnal. Perubahan tersimpan otomatis.">
+    <section class="k profilecard">
+      <div class="kh">
+        <span class="ptile" id="profInitials">TP</span>
+        <div class="khx">
+          <div class="ks m0">Profil template</div>
+          <select id="profileSelect" class="psel" aria-label="Profil template"></select>
+        </div>
+        <button class="ibtn" id="profDup" data-label="Duplikat profil" aria-label="Duplikat profil"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg></button>
+        <details class="menu">
+          <summary class="ibtn plain" data-label="Menu profil" aria-label="Menu profil"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="19" cy="12" r="1.2" fill="currentColor"/></svg></summary>
+          <div class="menu-list">
+            <button type="button" id="profRename">Ganti nama</button>
+            <button type="button" id="profExport">Ekspor</button>
+            <button type="button" id="profImport">Impor</button>
+            <button type="button" id="profReset">Reset ke default</button>
+            <button type="button" class="danger" id="profDelete">Hapus profil</button>
+          </div>
+        </details>
       </div>
-      <div class="btnrow">
-        <button class="btn small" id="profExport">Ekspor</button>
-        <button class="btn small" id="profImport">Impor</button>
-        <button class="btn small" id="profReset">Reset ke default</button>
-      </div>
-      <p class="hint">Perubahan tersimpan otomatis. Buat satu profil untuk tiap jurnal.</p>
-    </div>
+      <p class="hint kb0">Buat satu profil untuk tiap jurnal. Jurnal yang aktif untuk Tempel &amp; Rapikan dipilih di pil biru di atas.</p>
+    </section>
     <form id="templateForm" autocomplete="off"></form>
   </main>
 
+  </div><!-- /col -->
   </div><!-- /content -->
 
-  <!-- ============ MENU KANAN (gaya Paperpal) ============ -->
-  <nav class="rail" role="tablist" aria-label="Menu Template Paste">
-    <button role="tab" class="tab" data-tab="gen" data-title="Templating" title="Buat dokumen berformat template dari file naskah">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 3v18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9h5M9 12h6M9 15h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M18 15.5l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9z" fill="currentColor"/></svg>
-      <span>Templating</span>
-    </button>
-    <button role="tab" class="tab active" data-tab="paste" data-title="Tempel &amp; Rapikan" title="Tempel seluruh artikel atau per bagian, dan rapikan dokumen">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 5.5H6.5A1.5 1.5 0 0 0 5 7v12.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V7a1.5 1.5 0 0 0-1.5-1.5H15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 11h7M8.5 14h7M8.5 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <span class="long">Tempel &amp; Rapikan</span>
-    </button>
-    <button role="tab" class="tab" data-tab="words" data-title="Hitung kata" title="Hitung kata & batas jurnal">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19V9M10 19V5M15 19v-7M20 19v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M3 21h18" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <span>Hitung kata</span>
-    </button>
-    <button role="tab" class="tab" data-tab="check" data-title="Cek kesesuaian" title="Cek cite, article history, header/footer">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8.5 12l2.5 2.5 4.5-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Cek</span>
-    </button>
-    <button role="tab" class="tab" data-tab="math" data-title="Rumus" title="Buat & salin rumus (persamaan Word)">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5H7l5.5 7L7 19h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <span>Rumus</span>
-    </button>
-    <button role="tab" class="tab" data-tab="template" data-title="Template jurnal" title="Atur template jurnal">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-      <span>Template</span>
-    </button>
+  <!-- ============ MENU KANAN (rel ikon mengambang) ============ -->
+  <nav class="frail" role="tablist" aria-label="Menu Template Paste">
+    <div class="fpill">
+      <button role="tab" class="tab" data-tab="gen" data-title="Templating" data-label="Templating" aria-label="Templating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v6" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M6 3v18h7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 9h5M9 12h6M9 15h3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M18 15.5l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9z" fill="currentColor"/></svg></button>
+      <button role="tab" class="tab active" data-tab="paste" data-title="Tempel &amp; Rapikan" data-label="Tempel &amp; Rapikan" aria-label="Tempel &amp; Rapikan" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4h6v3H9z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9 5.5H6.5A1.5 1.5 0 0 0 5 7v12.5A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5V7a1.5 1.5 0 0 0-1.5-1.5H15" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8.5 11h7M8.5 14h7M8.5 17h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg></button>
+      <button role="tab" class="tab" data-tab="math" data-title="Rumus" data-label="Rumus" aria-label="Rumus"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M17 5H7l5.5 7L7 19h10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <span class="fsep" aria-hidden="true"></span>
+      <button role="tab" class="tab" data-tab="template" data-title="Template jurnal" data-label="Template jurnal" aria-label="Template jurnal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="16" cy="7" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="10" cy="12" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="18" cy="17" r="2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg></button>
+    </div>
   </nav>
 </div><!-- /app -->
 
@@ -257,13 +253,12 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="vendor/jszip.min.js?v=3.10.1"></script>
-  <script src="math.js?v=13.3"></script>
-  <script src="engine.js?v=13.3"></script>
-  <script src="check.js?v=13.3"></script>
-  <script src="word-ops.js?v=13.3"></script>
-  <script src="meta.js?v=13.3"></script>
-  <script src="docgen.js?v=13.3"></script>
-  <script src="skeleton.js?v=13.3"></script>
-  <script src="taskpane.js?v=13.3"></script>
+  <script src="math.js?v=14.0"></script>
+  <script src="engine.js?v=14.0"></script>
+  <script src="word-ops.js?v=14.0"></script>
+  <script src="meta.js?v=14.0"></script>
+  <script src="docgen.js?v=14.0"></script>
+  <script src="skeleton.js?v=14.0"></script>
+  <script src="taskpane.js?v=14.0"></script>
 </body>
 </html>

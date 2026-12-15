@@ -30,14 +30,14 @@
     sqcup: "⊔", sqcap: "⊓", uplus: "⊎", wr: "≀", diamond: "⋄", triangle: "△", square: "□", checkmark: "✓", colon: ":",
     longrightarrow: "⟶", longleftarrow: "⟵", Longrightarrow: "⟹", implies: "⟹", iff: "⟺", uparrow: "↑", downarrow: "↓", hookrightarrow: "↪",
     leftarrow: "←", gets: "←", lbrace: "{", rbrace: "}", lbrack: "[", rbrack: "]", backslash: "∖", ast: "∗", S: "§", P: "¶", copyright: "©",
-    varkappa: "ϰ", digamma: "ϝ", imath: "ı", jmath: "ȷ", wp: "℘", mho: "℧", complement: "∁", nexists: "∄", sharp: "♯", flat: "♭", natural: "♮",
+    models: "⊨", vdash: "⊢", dashv: "⊣", nmid: "∤", nsubseteq: "⊈", subsetneq: "⊊", supsetneq: "⊋", approxeq: "≊", asymp: "≍", bowtie: "⋈", prec: "≺", succ: "≻", preceq: "⪯", succeq: "⪰", lhd: "⊲", rhd: "⊳", Leftarrow: "⇐", rightleftharpoons: "⇌", leftrightarrows: "⇄", nearrow: "↗", searrow: "↘", updownarrow: "↕", Uparrow: "⇑", Downarrow: "⇓", longmapsto: "⟼", Longleftrightarrow: "⟺", varepsilon: "ε", vartriangle: "△", blacksquare: "■", lozenge: "◊", textdegree: "°", circledast: "⊛", boxplus: "⊞", boxtimes: "⊠", cdotp: "·", centerdot: "·", smallsetminus: "∖", varkappa: "ϰ", digamma: "ϝ", imath: "ı", jmath: "ȷ", wp: "℘", mho: "℧", complement: "∁", nexists: "∄", sharp: "♯", flat: "♭", natural: "♮",
   };
   const NARY = { sum: "∑", prod: "∏", coprod: "∐", int: "∫", iint: "∬", iiint: "∭", oint: "∮", bigcup: "⋃", bigcap: "⋂" };
   const FUNCS = new Set(["log", "ln", "exp", "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh",
     "max", "min", "lim", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "Pr", "var", "Var", "cov", "Cov", "corr", "E", "argmax", "argmin", "sgn", "mod"]);
   const TEX_FUNCS = new Set(["log", "ln", "exp", "sin", "cos", "tan", "cot", "sec", "csc", "arcsin", "arccos", "arctan", "sinh", "cosh", "tanh", "max", "min", "lim", "sup", "inf", "det", "dim", "ker", "deg", "gcd", "arg", "Pr"]);
   const LIMFUNCS = new Set(["lim", "max", "min", "sup", "inf", "argmax", "argmin"]);
-  const ACCENTS = { hat: "\u0302", widehat: "\u0302", bar: "\u0305", overline: "\u0305", tilde: "\u0303", widetilde: "\u0303", dot: "\u0307", ddot: "\u0308", vec: "\u20D7", check: "\u030C", acute: "\u0301", grave: "\u0300", breve: "\u0306" };
+  const ACCENTS = { overrightarrow: "\u20D7", overleftarrow: "\u20D6", mathring: "\u030A", hat: "\u0302", widehat: "\u0302", bar: "\u0305", overline: "\u0305", tilde: "\u0303", widetilde: "\u0303", dot: "\u0307", ddot: "\u0308", vec: "\u20D7", check: "\u030C", acute: "\u0301", grave: "\u0300", breve: "\u0306" };
   const SPACES = { ",": " ", ";": " ", ":": " ", quad: "  ", qquad: "    ", " ": " ", "!": "", enspace: " ", thinspace: " " };
   const TEXTCMD = new Set(["text", "textrm", "mathrm", "operatorname", "textit", "mbox", "textup", "texttt", "textsf", "begin", "end"]);
   const SCRIPTS = { mathbb: "double-struck", mathcal: "script", mathscr: "script", mathfrak: "fraktur", mathsf: "sans-serif", mathtt: "monospace", Bbb: "double-struck" };
@@ -102,6 +102,10 @@
     t = t.replace(/(^|[^\\])!(?=\\(?:left|right|big|Big|bigg|Bigg)\b)/g, "$1");
     t = t.replace(/(^|[^\\])\\[ \t]*\n/g, "$1\\\\\n");
     t = t.replace(/(\d{3,}),(?=\\?[A-Za-z])/g, "$1\\,"); // "1000,t" (aslinya 1000\,t)
+    // tanda aksen yang tertulis sebagai grup sendiri (hasil salin rumus Word: \boldsymbol{y}{\boldsymbol{̂}}) -> \hat{…} pada atom sebelumnya
+    const ACC_NAME = { "\u0302": "hat", "\u0303": "tilde", "\u0304": "bar", "\u0305": "bar", "\u0307": "dot", "\u0308": "ddot", "\u20D7": "vec", "\u20D6": "overleftarrow", "\u030C": "check", "\u0301": "acute", "\u0300": "grave", "\u0306": "breve" };
+    t = t.replace(/(\\(?:boldsymbol|mathbf|mathit|mathrm|bm)\s*\{[^{}]*\}|\\[a-zA-Z]+|[A-Za-z0-9\u0370-\u03FF])\s*\{\s*(?:\\(?:boldsymbol|mathbf|mathit|mathrm|bm)\s*)?\{?\s*([\u0300-\u036F\u20D0-\u20FF])\s*\}?\s*\}/gu,
+      (m, base, mk) => (ACC_NAME[mk] ? "\\" + ACC_NAME[mk] + "{" + base + "}" : base + mk));
     // di dalam aligned/cases/matrix tanpa "\\" sama sekali: "\ " adalah ganti baris yang kehilangan satu backslash
     t = t.replace(/(\\begin\{(aligned|align\*?|gathered|cases|[pbvBV]?matrix|array)\}(?:\{[^}]*\})?)([\s\S]*?)(\\end\{\2\})/g, (m, a, env, body, z) =>
       /\\\\/.test(body) ? m : a + body.replace(/(^|[^\\])\\(?=\s)/g, "$1\\\\") + z);
@@ -112,6 +116,11 @@
   function linearToLatex(s, opts) {
     opts = opts || {};
     let t = s;
+    // nama variabel/fungsi bergaya kode (clean_text, remove_url): garis bawah bukan subskrip
+    const keep = [];
+    t = t.replace(/(^|[^\\A-Za-z])([a-z]{3,}(?:_[a-z]{3,})+)(?![A-Za-z_])/g, (m, pre, w) => { keep.push("\\text{" + w.replace(/_/g, "\\_") + "}"); return pre + "\u0002" + (keep.length - 1) + "\u0002"; });
+    // variabel berupa frasa ("Net Income / Total Assets") -> satu teks tegak
+    t = t.replace(/(^|[^\\A-Za-z{])((?:[A-Z][a-z]+ ){1,4}[A-Z][a-z]+)(?![A-Za-z(])/g, (m, pre, w) => { keep.push("\\text{" + w + "}"); return pre + "\u0002" + (keep.length - 1) + "\u0002"; });
     t = t.replace(/([₀-₉₊₋ₐₑᵢⱼₖₙₜₓ]+)/g, (m) => "_{" + [...m].map((c) => SUBDIG[c]).join("") + "}");
     t = t.replace(/([⁰-⁹¹²³⁺⁻ⁿⁱ]+)/g, (m) => "^{" + [...m].map((c) => SUPDIG[c]).join("") + "}");
     t = t.replace(/×\s*10\s*([−-])\s*(\d+)(?![\d.])/g, "×10^{-$2}"); // 1.58×10−7 (superskrip hilang saat disalin)
@@ -121,6 +130,8 @@
     t = t.replace(/√\s*\(([^()]*)\)/g, "\\sqrt{$1}").replace(/\bsqrt\s*\(([^()]*)\)/g, "\\sqrt{$1}").replace(/√\s*(\w+)/g, "\\sqrt{$1}");
     t = t.replace(/Σ|∑/g, "\\sum ").replace(/∏/g, "\\prod ");
     // kata/singkatan >= 3 huruf (ROA, DER, Var, log) -> tegak; fungsi dikenal -> \\log dst.
+    // nama fungsi tertulis (softmax(…), normalize(…), Attention(…)) -> \operatorname
+    t = t.replace(/(^|[^\\A-Za-z])([a-z]{4,}|[A-Z][a-z]{3,})(?=\s*\()/g, (m, pre, w) => { if (FUNCS.has(w)) return m; keep.push("\\operatorname{" + w + "}"); return pre + "\u0002" + (keep.length - 1) + "\u0002"; });
     t = t.replace(/(^|[^\\A-Za-z])([A-Z]{3,}|[a-z]{3,}|[A-Z][a-z]{2,}|ln)(?![A-Za-z])/g, (m, pre, w) => pre + (FUNCS.has(w) ? "\\" + w + " " : /^[a-z]+$/.test(w) && w.length > 3 ? "\\text{" + (pre === " " ? " " : "") + w + "}" : "\\mathrm{" + w + "}"));
     if (opts.autoSubscript !== false) { // X1 -> X_{1}; dua kali karena pola tidak tumpang-tindih (β1X1)
       // X1 -> X_{1}; X1c (variabel terpusat) -> X_{1c}
@@ -130,11 +141,11 @@
     t = t.replace(/\*/g, "\\cdot ").replace(/<=|≤/g, "\\leq ").replace(/>=|≥/g, "\\geq ").replace(/!=|≠/g, "\\neq ");
     t = t.replace(/\^(\w+|\([^()]*\))/g, (m, x) => "^{" + x.replace(/^\((.*)\)$/, "$1") + "}");
     // a/b, (a+b)/(c+d) -> pecahan bertingkat (seperti format linear Word)
-    const opd = "(\\([^()]*\\)|(?:\\\\mathrm\\{[^}]*\\}|[A-Za-z0-9.α-ωΑ-Ω]|_\\{[^}]*\\}|\\^\\{[^}]*\\})+)";
+    const opd = "(\\([^()]*\\)|(?:\u0002\\d+\u0002|\\\\mathrm\\{[^}]*\\}|[A-Za-z0-9.α-ωΑ-Ω]|_\\{[^}]*\\}|\\^\\{[^}]*\\})+)";
     const reFrac = new RegExp(opd + "\\s*/\\s*" + opd);
     const unp = (x) => (/^\(.*\)$/.test(x) ? x.slice(1, -1) : x);
     for (let k = 0; k < 8 && reFrac.test(t); k++) t = t.replace(reFrac, (m, a, b) => "\\frac{" + unp(a) + "}{" + unp(b) + "}");
-    return t;
+    return t.replace(/\u0002(\d+)\u0002/g, (m, i) => keep[+i]);
   }
 
   /* ---------------- tokenizer & parser LaTeX ---------------- */
@@ -152,7 +163,7 @@
             if (src[j] === "{") {
               let d = 1, k = j + 1;
               while (k < src.length && d) { if (src[k] === "{") d++; else if (src[k] === "}") d--; if (d) k++; }
-              toks.push({ k: "raw", v: src.slice(j + 1, k).replace(/\\([%$&#_{} ])/g, "$1") }); i = k + 1;
+              toks.push({ k: "raw", v: src.slice(j + 1, k).replace(/\\(?:text|mathrm|textrm|mbox)\s*\{([^{}]*)\}/g, "$1").replace(/\\([%$&#_{} ])/g, "$1") }); i = k + 1;
             }
           }
           continue;
@@ -237,6 +248,24 @@
           if (c === "operatorname" || c === "mathrm") return { t: "fn", v: raw };
           return { t: "text", v: raw };
         }
+        if (c === "underline" || c === "underbar") return { t: "ovun", pos: "bot", line: true, e: parseArg() };
+        if (c === "overbrace" || c === "underbrace") return { t: "ovun", pos: c === "overbrace" ? "top" : "bot", chr: c === "overbrace" ? "⏞" : "⏟", e: parseArg(), lim: null };
+        if (c === "overset" || c === "stackrel" || c === "underset") { const a = parseArg(), b = parseArg(); return { t: "ovun", pos: c === "underset" ? "bot" : "top", e: b, lim: a }; }
+        if (c === "xrightarrow" || c === "xleftarrow" || c === "xLeftarrow" || c === "xRightarrow" || c === "xleftrightarrow") {
+          let below = null;
+          if (peek() && peek().k === "op" && peek().v === "[") { next(); below = parseRow("]"); if (peek() && peek().v === "]") next(); }
+          const above = parseArg();
+          const ar = { xrightarrow: "→", xleftarrow: "←", xRightarrow: "⇒", xLeftarrow: "⇐", xleftrightarrow: "↔" }[c];
+          const top = { t: "ovun", pos: "top", e: { t: "op", v: ar }, lim: above };
+          return below && below.items.length ? { t: "ovun", pos: "bot", e: top, lim: below } : top;
+        }
+        if (c === "boxed" || c === "fbox" || c === "framebox") return { t: "box", e: parseArg() };
+        if (c === "color" || c === "textcolor" || c === "colorbox") { readGroupRaw(); return parseArg(); }
+        if (c === "cancel" || c === "bcancel" || c === "xcancel" || c === "sout" || c === "mathnormal" || c === "pmb") return parseArg();
+        if (c === "phantom" || c === "hphantom" || c === "vphantom") { parseArg(); return { t: "space", v: " " }; }
+        if (c === "middle") { const d = next(); return { t: "op", v: d ? (d.k === "cmd" ? (OPS[d.v] || d.v) : d.v) : "|" }; }
+        if (c === "choose" || c === "over" || c === "atop") return { t: "infix", v: c };
+        if (c === "hline" || c === "nonumber" || c === "notag" || c === "label" && (readGroupRaw(), true)) return { t: "row", items: [] };
         if (c === "mathbf" || c === "boldsymbol" || c === "bm" || c === "textbf") { const a = parseArg(); return { t: "style", sty: "b", e: a }; }
         if (c === "mathit") return parseArg();
         if (SCRIPTS[c]) return { t: "style", scr: SCRIPTS[c], e: parseArg() };
@@ -284,6 +313,7 @@
         break;
       }
       if (base && base.t === "nary") return Object.assign(base, { sub, sup, e: null });
+      if (base && base.t === "ovun" && base.chr && !base.lim && (base.pos === "top" ? sup : sub) && !(base.pos === "top" ? sub : sup)) return Object.assign(base, { lim: base.pos === "top" ? sup : sub });
       if (base && base.t === "fn" && LIMFUNCS.has(base.v) && sub && !sup) return { t: "limlow", fn: base, lim: sub };
       if (sub && sup) return { t: "subsup", base, sub, sup };
       if (sub) return { t: "sub", base, sub };
@@ -333,6 +363,12 @@
           it.e = row(body);
         }
         if (it.t === "limlow" && k + 1 < items.length && items[k + 1].t !== "op") it.arg = items.splice(k + 1, 1)[0];
+      }
+      const ix = items.findIndex((x) => x.t === "infix");
+      if (ix >= 0) {
+        const kind = items[ix].v, n = row(items.slice(0, ix)), d = row(items.slice(ix + 1));
+        if (kind === "choose") return row([{ t: "delim", open: "(", close: ")", e: { t: "frac", n, d, noBar: true } }]);
+        return row([{ t: "frac", n, d, noBar: kind === "atop" }]);
       }
       return row(items);
     }
@@ -434,6 +470,14 @@
         const pr = `<m:naryPr><m:chr m:val="${node.chr}"/><m:limLoc m:val="${isInt ? "subSup" : "undOvr"}"/>${node.sub ? "" : '<m:subHide m:val="1"/>'}${node.sup ? "" : '<m:supHide m:val="1"/>'}</m:naryPr>`;
         return `<m:nary>${pr}<m:sub>${R(node.sub)}</m:sub><m:sup>${R(node.sup)}</m:sup>${E(node.e || { t: "row", items: [] })}</m:nary>`;
       }
+      case "ovun": {
+        if (node.line) return `<m:bar><m:barPr><m:pos m:val="bot"/></m:barPr>${E(node.e)}</m:bar>`;
+        let inner = node.chr ? `<m:groupChr><m:groupChrPr><m:chr m:val="${node.chr}"/><m:pos m:val="${node.pos}"/><m:vertJc m:val="${node.pos === "top" ? "bot" : "top"}"/></m:groupChrPr>${E(node.e)}</m:groupChr>` : R(node.e);
+        if (!node.lim) return inner;
+        const tag = node.pos === "top" ? "m:limUpp" : "m:limLow";
+        return `<${tag}><m:e>${inner}</m:e><m:lim>${R(node.lim)}</m:lim></${tag}>`;
+      }
+      case "box": return `<m:borderBox>${E(node.e)}</m:borderBox>`;
       case "limlow": return `<m:func><m:fName><m:limLow>${E(node.fn)}<m:lim>${R(node.lim)}</m:lim></m:limLow></m:fName>${E(node.arg || { t: "row", items: [] })}</m:func>`;
       case "eqarr": return `<m:eqArr>${node.rows.map(E).join("")}</m:eqArr>`;
       case "matrix": {
@@ -479,6 +523,12 @@
         const head = s && p ? `<munderover>${op}${s}${p}</munderover>` : s ? `<munder>${op}${s}</munder>` : p ? `<mover>${op}${p}</mover>` : op;
         return head + M(node.e);
       }
+      case "ovun": {
+        if (node.line) return `<munder>${M(node.e)}<mo>_</mo></munder>`;
+        const b = node.chr ? `<${node.pos === "top" ? "mover" : "munder"}>${M(node.e)}<mo>${node.chr}</mo></${node.pos === "top" ? "mover" : "munder"}>` : M(node.e);
+        return node.lim ? `<${node.pos === "top" ? "mover" : "munder"}>${b}${M(node.lim)}</${node.pos === "top" ? "mover" : "munder"}>` : b;
+      }
+      case "box": return `<menclose notation="box">${M(node.e)}</menclose>`;
       case "limlow": return `<munder>${M(node.fn)}${M(node.lim)}</munder>${node.arg ? M(node.arg) : ""}`;
       case "eqarr": return `<mtable columnalign="left">${node.rows.map((r) => `<mtr><mtd>${M(r)}</mtd></mtr>`).join("")}</mtable>`;
       case "matrix": return `<mtable>${node.rows.map((r) => `<mtr>${r.map((c) => `<mtd>${M(c)}</mtd>`).join("")}</mtr>`).join("")}</mtable>`;
@@ -506,6 +556,8 @@
       case "sub": return U(node.base) + scr(node.sub, TO_SUB, "_");
       case "subsup": return U(node.base) + scr(node.sub, TO_SUB, "_") + scr(node.sup, TO_SUP, "^");
       case "nary": return node.chr + (node.sub ? scr(node.sub, TO_SUB, "_") : "") + (node.sup ? scr(node.sup, TO_SUP, "^") : "") + " " + U(node.e);
+      case "ovun": return U(node.e) + (node.lim ? (node.pos === "top" ? scr(node.lim, TO_SUP, "^") : scr(node.lim, TO_SUB, "_")) : "");
+      case "box": return "[" + U(node.e) + "]";
       case "limlow": return U(node.fn) + scr(node.lim, TO_SUB, "_") + " " + (node.arg ? U(node.arg) : "");
       case "eqarr": return node.rows.map(U).join("; ");
       case "matrix": return node.rows.map((r) => r.map(U).join(", ")).join("; ");
@@ -551,6 +603,8 @@
         case "sub": go(n.base, f); go(n.sub, Object.assign({}, f, { sub: true, sup: false })); return;
         case "subsup": go(n.base, f); go(n.sub, Object.assign({}, f, { sub: true, sup: false })); go(n.sup, Object.assign({}, f, { sup: true, sub: false })); return;
         case "nary": push(n.chr, Object.assign({}, f, { i: false })); if (n.sub) go(n.sub, Object.assign({}, f, { sub: true })); if (n.sup) go(n.sup, Object.assign({}, f, { sup: true })); push(" ", f); go(n.e, f); return;
+        case "ovun": go(n.e, f); if (n.lim) go(n.lim, Object.assign({}, f, n.pos === "top" ? { sup: true, sub: false } : { sub: true, sup: false })); return;
+        case "box": go(n.e, f); return;
         case "limlow": push(n.fn.v || "lim", Object.assign({}, f, { i: false })); go(n.lim, Object.assign({}, f, { sub: true })); push(" ", f); if (n.arg) go(n.arg, f); return;
         case "delim": push(n.open, Object.assign({}, f, { i: false })); go(n.e, f); push(n.close, Object.assign({}, f, { i: false })); return;
         case "acc": { const before = out.length; go(n.e, f); const last = out[out.length - 1]; if (out.length > before && last) last.text += n.chr; return; }
@@ -700,9 +754,11 @@
           const name = only && (only.t === "id" || only.t === "text" || only.t === "fn") ? only.v : null;
           return name ? { t: "fn", v: name, arg } : { t: "row", items: [fn, arg] };
         }
-        case "limLow": { const b = row(child(e, "e")); const nm = b.items.length === 1 && b.items[0].v; return { t: "limlow", fn: { t: "fn", v: nm || "lim" }, lim: row(child(e, "lim")) }; }
-        case "limUpp": return { t: "sup", base: row(child(e, "e")), sup: row(child(e, "lim")) };
-        case "groupChr": case "box": case "borderBox": case "phant": return row(child(e, "e"));
+        case "limLow": { const b = row(child(e, "e")); if (b.items.length === 1 && b.items[0].t === "ovun" && b.items[0].chr && !b.items[0].lim) return Object.assign(b.items[0], { lim: row(child(e, "lim")) }); const nm0 = b.items.length === 1 && b.items[0].v; if (!(nm0 && LIMFUNCS.has(nm0))) return { t: "ovun", pos: "bot", e: b, lim: row(child(e, "lim")) }; const nm = b.items.length === 1 && b.items[0].v; return { t: "limlow", fn: { t: "fn", v: nm || "lim" }, lim: row(child(e, "lim")) }; }
+        case "limUpp": { const b = row(child(e, "e")); const g0 = b.items.length === 1 && b.items[0].t === "ovun" && b.items[0].chr && !b.items[0].lim ? b.items[0] : null; return g0 ? Object.assign(g0, { lim: row(child(e, "lim")) }) : { t: "ovun", pos: "top", e: b, lim: row(child(e, "lim")) }; }
+        case "groupChr": { const pr = child(e, "groupChrPr"); const ch = (pr && val(pr, "chr")) || "⏟"; const pos = (pr && val(pr, "pos")) || "bot"; return { t: "ovun", pos, chr: ch, e: row(child(e, "e")), lim: null }; }
+        case "borderBox": return { t: "box", e: row(child(e, "e")) };
+        case "box": case "phant": return row(child(e, "e"));
         case "eqArr": return { t: "eqarr", rows: kids(e).filter((c) => ln(c) === "e").map(row) };
         case "m": return { t: "matrix", rows: kids(e).filter((c) => ln(c) === "mr").map((mr) => kids(mr).filter((c) => ln(c) === "e").map(row)) };
         default: return null; // *Pr, ctrlPr, dll.
@@ -738,15 +794,21 @@
       case "id": case "num": return chars(node.v);
       case "op": return chars(node.v);
       case "space": return node.v ? "\\," : "";
-      case "text": return "\\text{" + node.v + "}";
+      case "text": return "\\text{" + String(node.v).replace(/[_%&#{}]/g, "\\$&") + "}";
       case "fn": { const nm = TEX_FUNCS.has(node.v) ? "\\" + node.v : "\\operatorname{" + node.v + "}"; return nm + (node.arg ? (node.arg.t === "delim" ? "" : " ") + L(node.arg) : " "); }
       case "style": { const inv = { "double-struck": "mathbb", script: "mathcal", fraktur: "mathfrak", "sans-serif": "mathsf", monospace: "mathtt" }; return "\\" + (node.scr ? inv[node.scr] || "mathrm" : "mathbf") + "{" + L(node.e) + "}"; }
-      case "frac": return node.noBar ? "\\binom" + g(node.n) + g(node.d) : "\\frac{" + L(node.n) + "}{" + L(node.d) + "}";
+      case "frac": return node.noBar ? "\\binom{" + L(node.n) + "}{" + L(node.d) + "}" : "\\frac{" + L(node.n) + "}{" + L(node.d) + "}";
       case "sqrt": return "\\sqrt" + (node.deg ? "[" + L(node.deg) + "]" : "") + "{" + L(node.e) + "}";
       case "sup": return g(node.base) + "^" + g(node.sup);
       case "sub": return g(node.base) + "_" + g(node.sub);
       case "subsup": return g(node.base) + "_" + g(node.sub) + "^" + g(node.sup);
       case "nary": return (NARY_REV[node.chr] || node.chr) + (node.sub ? "_" + g(node.sub) : "") + (node.sup ? "^" + g(node.sup) : "") + " " + L(node.e);
+      case "ovun": {
+        if (node.line) return "\\underline{" + L(node.e) + "}";
+        if (node.chr) return "\\" + (node.pos === "top" ? "overbrace" : "underbrace") + "{" + L(node.e) + "}" + (node.lim ? (node.pos === "top" ? "^" : "_") + g(node.lim) : "");
+        return "\\" + (node.pos === "top" ? "overset" : "underset") + "{" + L(node.lim || { t: "row", items: [] }) + "}{" + L(node.e) + "}";
+      }
+      case "box": return "\\boxed{" + L(node.e) + "}";
       case "limlow": return "\\" + (TEX_FUNCS.has(node.fn.v) ? node.fn.v : "lim") + "_" + g(node.lim) + " " + (node.arg ? L(node.arg) : "");
       case "delim": {
         let inner = node.e;
@@ -796,6 +858,35 @@
     { group: "Regresi", name: "Regresi logistik", tex: "\\ln\\left(\\frac{p}{1-p}\\right)=\\beta_0+\\beta_1X_1+\\cdots+\\beta_kX_k" },
     { group: "Klaster", name: "Fuzzy C-Means (fungsi objektif)", tex: "J_m=\\sum_{i=1}^{N}\\sum_{k=1}^{c}u_{ik}^{m}\\left\\|x_i-v_k\\right\\|^2" },
     { group: "Klaster", name: "Jarak Euclidean", tex: "d\\left(x,y\\right)=\\sqrt{\\sum_{i=1}^{n}\\left(x_i-y_i\\right)^2}" },
+    { group: "Klaster", name: "Similaritas kosinus", tex: "\\cos\\theta=\\frac{\\mathbf{A}\\cdot\\mathbf{B}}{\\left\\|\\mathbf{A}\\right\\|\\left\\|\\mathbf{B}\\right\\|}" },
+    { group: "Statistik dasar", name: "Varians (sampel)", tex: "s^2=\\frac{1}{n-1}\\sum_{i=1}^{n}\\left(x_i-\\bar{x}\\right)^2" },
+    { group: "Statistik dasar", name: "Galat baku rata-rata", tex: "SE=\\frac{s}{\\sqrt{n}}" },
+    { group: "Statistik dasar", name: "Selang kepercayaan", tex: "\\bar{x}\\pm z_{\\alpha/2}\\frac{\\sigma}{\\sqrt{n}}" },
+    { group: "Instrumen", name: "Cohen's kappa", tex: "\\kappa=\\frac{p_o-p_e}{1-p_e}" },
+    { group: "Instrumen", name: "Indeks validitas Aiken", tex: "V=\\frac{\\sum s}{n\\left(c-1\\right)}" },
+    { group: "Uji", name: "ANOVA (statistik F)", tex: "F=\\frac{MS_{between}}{MS_{within}}" },
+    { group: "Regresi", name: "Regresi data panel", tex: "Y_{it}=\\alpha+\\beta_1X_{1it}+\\beta_2X_{2it}+\\varepsilon_{it}" },
+    { group: "Regresi", name: "Mean squared error", tex: "MSE=\\frac{1}{n}\\sum_{i=1}^{n}\\left(y_i-\\hat{y}_i\\right)^2" },
+    { group: "Regresi", name: "RMSE", tex: "RMSE=\\sqrt{\\frac{1}{n}\\sum_{i=1}^{n}\\left(y_i-\\hat{y}_i\\right)^2}" },
+    { group: "Regresi", name: "MAPE", tex: "MAPE=\\frac{100\\%}{n}\\sum_{i=1}^{n}\\left|\\frac{y_i-\\hat{y}_i}{y_i}\\right|" },
+    { group: "Klasifikasi & ML", name: "Accuracy", tex: "Accuracy=\\frac{TP+TN}{TP+TN+FP+FN}" },
+    { group: "Klasifikasi & ML", name: "Precision", tex: "Precision_c=\\frac{TP_c}{TP_c+FP_c}" },
+    { group: "Klasifikasi & ML", name: "Recall", tex: "Recall_c=\\frac{TP_c}{TP_c+FN_c}" },
+    { group: "Klasifikasi & ML", name: "F1-score", tex: "F1_c=2\\cdot\\frac{Precision_c\\cdot Recall_c}{Precision_c+Recall_c}" },
+    { group: "Klasifikasi & ML", name: "Macro F1", tex: "F1_{macro}=\\frac{1}{K}\\sum_{c=1}^{K}F1_c" },
+    { group: "Klasifikasi & ML", name: "Weighted F1", tex: "F1_{weighted}=\\sum_{c=1}^{K}\\frac{N_c}{N}\\cdot F1_c" },
+    { group: "Klasifikasi & ML", name: "Softmax", tex: "\\hat{y}=\\operatorname{softmax}\\left(Wh+b\\right)" },
+    { group: "Klasifikasi & ML", name: "Sigmoid", tex: "\\sigma\\left(z\\right)=\\frac{1}{1+e^{-z}}" },
+    { group: "Klasifikasi & ML", name: "Cross-entropy berbobot", tex: "\\mathcal{L}=-\\sum_{c=1}^{K}w_c\\,y_c\\log\\left(\\hat{y}_c\\right)" },
+    { group: "Klasifikasi & ML", name: "Bobot kelas", tex: "w_c=\\frac{N}{K\\cdot N_c}" },
+    { group: "Klasifikasi & ML", name: "TF-IDF", tex: "\\operatorname{TF-IDF}\\left(t,d\\right)=\\operatorname{TF}\\left(t,d\\right)\\times\\log\\frac{N}{\\operatorname{DF}\\left(t\\right)}" },
+    { group: "Klasifikasi & ML", name: "Attention", tex: "\\operatorname{Attention}\\left(Q,K,V\\right)=\\operatorname{softmax}\\left(\\frac{QK^{\\top}}{\\sqrt{d_k}}\\right)V" },
+    { group: "Klasifikasi & ML", name: "ReLU", tex: "\\operatorname{ReLU}\\left(x\\right)=\\max\\left(0,x\\right)" },
+    { group: "Bentuk umum", name: "Fungsi bertingkat (cases)", tex: "f\\left(x\\right)=\\begin{cases}a, & x>0\\\\ b, & \\text{lainnya}\\end{cases}" },
+    { group: "Bentuk umum", name: "Matriks 2×2", tex: "A=\\begin{bmatrix}a_{11} & a_{12}\\\\ a_{21} & a_{22}\\end{bmatrix}" },
+    { group: "Bentuk umum", name: "Rumus bertingkat (aligned)", tex: "\\begin{aligned}y&=ax+b\\\\ &=2x+1\\end{aligned}" },
+    { group: "Bentuk umum", name: "Gabungan himpunan", tex: "D=\\bigcup_{i=1}^{k}F_i,\\quad F_i\\cap F_j=\\varnothing" },
+    { group: "Bentuk umum", name: "Kombinasi", tex: "\\binom{n}{k}=\\frac{n!}{k!(n-k)!}" },
   ];
 
   return { mathAlnumToPlain, toRuns, repairLatex, parse, parseLatex, normalizeInput, linearToLatex, fromMathML, toOMML, toMathML, toUnicode, toLatex, buildPackage, buildEquationParagraph, buildEquationPackage, wrapPackage, ommlFromWordHtml, ommlToAst, ommlXmlToAst, LIBRARY, looksLatex };
