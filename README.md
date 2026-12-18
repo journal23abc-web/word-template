@@ -136,6 +136,12 @@ Kebutuhan: Word 2016 ke atas / Microsoft 365 / Word Mac / Word web. Fitur "Hapus
 
 ## 6. Catatan versi
 
+**v14.3:** Pita biru di atas kini selebar panel (tidak terpotong oleh rel ikon), dan rel ikon dipindah ke tengah kanan, di antara pita biru dan dok tombol bawah.
+
+**v14.2:** Tampilan lebih rapat: jarak antarkartu, isi kartu, pita biru, rel ikon, dan dok tombol bawah dikecilkan sehingga ruang kosong berkurang dan lebih banyak isi yang terlihat.
+
+**v14.1:** Tata letak panel dirapikan untuk panel Word yang sempit (sekitar 320–400 px): rel ikon punya kolom sendiri sehingga tidak menimpa kartu atau scrollbar, area isi berhenti di atas dok tombol bawah (tidak ada lagi kartu yang tertutup), hanya ada satu scrollbar tipis, label "Sisipkan di" tidak lagi terpotong menjadi dua baris, dan tombol pilihan tidak meluber keluar kartu.
+
 **v14.0:** Tampilan baru: pita biru dengan judul tab, kartu mengambang, tombol aksi utama di dok bawah, dan rel ikon mengambang di kanan (gaya Cek Sitasi). Menu **Hitung kata** dan **Cek kesesuaian** dihapus. Di Tempel & Rapikan, mode **Posisi kursor** kini cukup satu kotak tempel tanpa pembagian bagian. **Rumus** diperkaya: perintah LaTeX baru (`\overbrace`, `\underbrace`, `\xrightarrow`, `\boxed`, `\overset`, `\underset`, `\cancel`, `\choose`, relasi dan panah tambahan), pustaka rumus bertambah (metrik klasifikasi & ML, MSE/RMSE/MAPE, ANOVA, kappa, Aiken V, dan lain-lain) dengan kotak pencarian, simbol cepat dikelompokkan per tab, dan deteksi baris rumus di tempelan lebih peka (nama variabel bergaris bawah seperti `clean_text`, nama fungsi seperti `softmax(…)`, rumus bernomor `(1)` setelah tab).
 
 **v13.3:** **Tambah jurnal dari file contoh** di Templating: jurnal yang tata letaknya sama dengan JEPSI/IJOBER cukup ditambahkan dengan mengunggah satu naskah copyedit-nya (header, logo, nama jurnal, DOI, judul bagian, format tanggal diambil otomatis); profilnya juga bisa dipakai di Tempel & Rapikan.

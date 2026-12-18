@@ -108,8 +108,20 @@
     $("#journalPill").classList.toggle("hidden", !(name === "paste" || name === "math"));
     document.body.dataset.tab = name;
     $("#content").scrollTop = 0;
+    placeRail();
+  }
+  // Rel ikon ditaruh di tengah kanan, di antara bawah pita biru (pita selebar panel)
+  // dan dok bawah; saat isi digulir dan pita hilang, rel kembali ke tengah panel.
+  function placeRail() {
+    const band = document.querySelector(".band");
+    if (!band) return;
+    const top = Math.max(8, Math.round(band.getBoundingClientRect().bottom + 8));
+    document.documentElement.style.setProperty("--railtop", top + "px");
   }
   function initTabs() {
+    $("#content").addEventListener("scroll", placeRail, { passive: true });
+    window.addEventListener("resize", placeRail);
+    if (window.ResizeObserver) new ResizeObserver(placeRail).observe(document.querySelector(".band"));
     document.querySelectorAll(".frail .tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
     const cur = document.querySelector(".frail .tab.active");
     showTab(cur ? cur.dataset.tab : "paste");
