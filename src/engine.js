@@ -231,8 +231,41 @@
     return p;
   })();
 
+  /* Profil bawaan JE3S — diturunkan dari naskah copyedit Wicaksono & Leniwati (2026), JE3S 7(4): 179–190 */
+  const JE3S_PROFILE = (function () {
+    const p = clone(DEFAULT_PROFILE);
+    p.name = "JE3S (Journal of Economic Education and Entrepreneurship Studies)";
+    p.base = "je3s";
+    p.journal = { name: "Journal of Economic Education and Entrepreneurship Studies", abbrev: "JE3S" };
+    p.equation = Object.assign({}, p.equation, { textWidthCm: 15.92 });
+    // isi 11 pt rata kiri-kanan, spasi 1,15, 0/0 pt, menjorok baris pertama 1,27 cm (juga paragraf pertama setelah judul)
+    const sp = { before: 0, after: 0, line: 1.15 };
+    Object.assign(p.sectionHeading, { size: 11, align: "Left", caps: true }, sp);   // INTRODUCTION … rata kiri, tanpa nomor
+    Object.assign(p.h2, sp, { align: "Left" }); Object.assign(p.h3, sp, { align: "Left" });
+    Object.assign(p.body, sp, { firstIndentCm: 1.27 });
+    Object.assign(p.caption, sp, { size: 10, figureSize: 10, titleBold: true });    // "Table 1. Judul" seluruhnya bold, 10 pt
+    Object.assign(p.note, sp, { size: 10 });
+    Object.assign(p.quote, sp, { leftCm: 1.27 });
+    // tabel: garis atas, garis bawah judul kolom, garis bawah tabel; judul kolom TIDAK bold; isi 10 pt rata kiri-kanan, spasi 1,15
+    Object.assign(p.table, { size: 10, headerBold: false, cellAlign: "Justified", headerAlign: "Justified", firstColLeft: false, cellLine: 1.15 });
+    Object.assign(p.references, sp, { hangingCm: 1.25, autoItalic: true });
+    Object.assign(p.abstract, { size: 11, align: "Justified", before: 0, after: 0, line: 1, labelSep: "", joinLabeled: "linebreak" });
+    p.sections = [
+      { key: "abstract", title: "ABSTRACT", aliases: ["Abstract", "Abstrak"], kind: "abstract" },
+      { key: "intro", title: "INTRODUCTION", aliases: ["Introduction", "Pendahuluan", "Background"] },
+      { key: "method", title: "METHOD", aliases: ["Methods", "Methodology", "Research Method", "Research Methods", "Materials and Methods", "Metode", "Metode Penelitian", "Metodologi"] },
+      { key: "rd", title: "RESULTS AND DISCUSSION", aliases: ["Results and Discussions", "Result and Discussion", "Results & Discussion", "Hasil dan Pembahasan"],
+        majorSubheadings: ["Research Results", "Results", "Result", "Findings", "Discussion", "Discussions", "Hasil", "Hasil Penelitian", "Pembahasan"] },
+      { key: "concl", title: "CONCLUSIONS", aliases: ["Conclusion", "Kesimpulan", "Simpulan", "Conclusion and Recommendations", "Conclusions and Suggestions"] },
+      { key: "refs", title: "REFERENCES", aliases: ["Reference", "Bibliography", "Daftar Pustaka", "Referensi", "Works Cited"], kind: "references" },
+    ];
+    // baris kosong seperti naskah copyedit: sebelum caption tabel, setelah tabel, di sekitar rumus, setelah caption gambar
+    p.layout.blankLines = { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true };
+    return p;
+  })();
+
   /** Template bawaan (urutan = urutan di menu). */
-  const PRESETS = [DEFAULT_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, COMIT_PROFILE];
+  const PRESETS = [DEFAULT_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, COMIT_PROFILE, JE3S_PROFILE];
   const presetFor = (base) => PRESETS.find((x) => x.base === base) || DEFAULT_PROFILE;
 
   /** Gabungkan profil tersimpan dengan default (agar kunci baru tetap ada). */
@@ -1524,6 +1557,7 @@
       const m = RE_CAPTION.exec(t);
       runs.forEach((r) => (r.b = false));
       if (m && profile.caption.labelBold) runs = patchRange(runs, 0, m[0].length, { b: true });
+      if (profile.caption.titleBold) runs.forEach((r) => (r.b = true)); // seluruh caption bold (mis. JE3S)
       // Judul caption yang (hampir) seluruhnya italic — mis. gaya APA atau style "Caption" Word — dinormalkan
       if (profile.caption.stripTitleItalic !== false) {
         const start = m ? m[0].length : 0;

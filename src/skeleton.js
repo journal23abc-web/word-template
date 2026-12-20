@@ -68,7 +68,7 @@
 
   async function build(opts) {
     const JSZip = opts.JSZip || (typeof self !== "undefined" && self.JSZip) || (typeof require === "function" ? require("jszip") : null);
-    const layout = opts.layout === "ijober" ? "ijober" : "jepsi";
+    const layout = ["ijober", "je3s"].includes(opts.layout) ? opts.layout : "jepsi";
     const D = DG();
     const zin = opts.sample instanceof JSZip ? opts.sample : await JSZip.loadAsync(opts.sample);
     const docFile = zin.file("word/document.xml");
@@ -100,9 +100,40 @@
     const fps = front.filter((n) => n.name === "w:p").map((n) => pInfo(src, n));
     const info = { layout, journalName: "", abbrev: "", doiPrefix: "", issue: "", sections, warnings };
 
-    const titleP = fps.find((p) => p.text.length > 10);
-    if (!titleP) throw new Error("Judul artikel di halaman depan contoh tidak ditemukan.");
-    replaceNode(titleP.node, para(titleP, [["{{TITLE}}", rprOf(titleP, () => true)]]));
+    let titleP;
+    if (layout === "je3s") {
+      // paragraf judul berisi kotak teks kop jurnal (nama jurnal, Vol/No/pp, ISSN, DOI) + teks judul:
+      // run judul (anak langsung tanpa gambar) diganti {{TITLE}}; baris Vol/pp & DOI di kotak teks diberi penanda
+      const hasDraw = (r) => [...walk(r)].some((x) => /^(w:drawing|w:pict|mc:AlternateContent)$/.test(x.name));
+      titleP = fps.find((p) => kids(p.node, "w:r").some((r) => !hasDraw(r) && textOf(r).replace(ZW, "").trim().length > 10));
+      if (!titleP) throw new Error("Judul artikel di halaman depan contoh tidak ditemukan.");
+      const truns = kids(titleP.node, "w:r").filter((r) => !hasDraw(r) && textOf(r).length);
+      const trp = kid(truns[0], "w:rPr");
+      truns.forEach((r, k) => replaceNode(r, k ? "" : run("{{TITLE}}", trp ? raw(src, trp) : "")));
+      for (const n of walk(titleP.node)) {
+        if (n.name !== "w:p") continue;
+        const q = pInfo(src, n);
+        const vm = /^Vol\.?\s*(\d+)\s*,\s*No\.?\s*(\d+)\s*,\s*([^,]+?)\s*,\s*pp\.?\s*([\d–-]+)/i.exec(q.text);
+        if (vm) {
+          if (!info.issue) info.issue = `Vol. ${+vm[1]} No. ${+vm[2]} (${vm[3]})`;
+          replaceNode(n, para(q, [[`Vol. ${vm[1]}, No. ${vm[2]}, ${vm[3]}, pp. {{PAGES}}`, q.runs[0] ? q.runs[0].rpr : ""]]));
+          continue;
+        }
+        const dm = /^https?:\/\/doi\.org\/(10\.\d{4,9}\/[A-Za-z0-9]+)/i.exec(q.text);
+        if (dm) {
+          info.doiPrefix = info.doiPrefix || dm[1];
+          const hl = [...walk(n)].find((x) => x.name === "w:hyperlink");
+          const rid = hl && hl.attrs["r:id"];
+          if (rid) info._doiRel = rid;
+          const r0 = q.runs.find((x) => /doi\.org/.test(x.text)) || q.runs[0];
+          replaceNode(n, `<w:p>${q.pPr}${rid ? `<w:hyperlink r:id="${rid}" w:history="1">${run("{{DOI}}", r0.rpr)}</w:hyperlink>` : run("{{DOI}}", r0.rpr)}</w:p>`);
+        }
+      }
+    } else {
+      titleP = fps.find((p) => p.text.length > 10);
+      if (!titleP) throw new Error("Judul artikel di halaman depan contoh tidak ditemukan.");
+      replaceNode(titleP.node, para(titleP, [["{{TITLE}}", rprOf(titleP, () => true)]]));
+    }
     const after = fps.slice(fps.indexOf(titleP) + 1).filter((p) => p.text);
 
     if (layout === "jepsi") {
@@ -156,6 +187,41 @@
       }
       if (!absDone) warnings.push("Paragraf abstrak di contoh tidak ditemukan.");
       if (!kwDone) warnings.push("Keywords di contoh tidak ditemukan.");
+    } else if (layout === "je3s") {
+      // JE3S: penulis, afiliasi, *Corresponding Author, e-mail, Received …; Revised …; Accepted …, Abstract: …, Keywords: …, How to Cite: …
+      let authorsDone = false, affDone = false;
+      for (const p of after) {
+        const t = p.text;
+        const lab = rprOf(p, (r) => r.b), val = noBold(rprOf(p, (r) => !r.b));
+        if (/^\*\s*Corresponding/i.test(t) || /^Copyright\b/i.test(t) || /licen[sc]ed under/i.test(t)) { affDone = true; continue; }
+        if (/^e-?mail\s*:/i.test(t)) { replaceNode(p.node, para(p, [[(/^(e-?mail\s*:\s*)/i.exec(t) || ["", "e-mail: "])[1], rprOf(p, (r) => !EMAIL.test(r.text))], ["{{EMAIL}}", rprOf(p, (r) => EMAIL.test(r.text))]])); affDone = true; continue; }
+        if (/^Received\b/i.test(t)) {
+          const dm = /Received\s*:\s*([^;]+)/i.exec(t); if (dm) info.dateFormat = dateFormatOf(dm[1].trim());
+          replaceNode(p.node, para(p, [["Received", lab], [": ", val], ["{{RECEIVED}}", val], ["; ", val], ["Revised", lab], [": ", val], ["{{REVISED}}", val], ["; ", val], ["Accepted", lab], [": ", val], ["{{ACCEPTED}}", val]]));
+          continue;
+        }
+        if (/^Abstract\s*:/i.test(t)) { replaceNode(p.node, para(p, [["Abstract:", lab], [" ", val], ["{{ABSTRACT}}", val]])); continue; }
+        if (/^Keywords?\s*:/i.test(t)) {
+          info.keywordSep = /;/.test(t.replace(/^Keywords?\s*:/i, "")) ? "; " : ", ";
+          replaceNode(p.node, para(p, [["Keywords:", lab], [" ", val], ["{{KWLINE}}", val]]));
+          continue;
+        }
+        if (/^How to Cite\s*:/i.test(t)) {
+          const itRaw = p.runs.filter((r) => r.i).map((r) => r.text).join("").trim().replace(/[,.\s]+$/, "");
+          info.citeVolumeItalic = /,\s*\d+$/.test(itRaw);
+          const nm = itRaw.replace(/[,\s]+\d+(\s*\(\d+\))?$/, "");
+          if (nm) info.journalName = nm;
+          const doi = /doi\.org\/(10\.\d{4,9}\/[A-Za-z0-9]+)/i.exec(t);
+          if (doi && !info.doiPrefix) info.doiPrefix = doi[1];
+          const longest = p.runs.filter((r) => !r.i && !r.b).sort((a, b) => b.text.length - a.text.length)[0];
+          const plain = noBold(longest ? longest.rpr : rprOf(p, (r) => !r.b && !r.i));
+          replaceNode(p.node, para(p, [["How to Cite:", lab], [" ", plain], ["{{CITE}}", plain]]));
+          continue;
+        }
+        if (!authorsDone) { replaceNode(p.node, para(p, [["{{AUTHORS}}", rprOf(p, (r) => !r.sup)]])); authorsDone = true; continue; }
+        if (!affDone) { replaceNode(p.node, para(p, [["{{AFF}}", rprOf(p, (r) => !r.sup)]])); affDone = true; continue; }
+      }
+      if (!authorsDone) warnings.push("Baris penulis tidak ditemukan.");
     } else {
       // IJOBER: judul, penulis, afiliasi, *e-mail, (Received …), ABSTRACT, abstrak, Keywords
       let authorsDone = false, affDone = false;
@@ -204,6 +270,8 @@
     const names = Object.keys(zin.files).filter((n) => !zin.files[n].dir);
     const used = new Set([...src.matchAll(/r:(?:id|embed|link|pict)="([^"]+)"/g)].map((m) => m[1]));
     let rels = zin.file("word/_rels/document.xml.rels") ? await zin.file("word/_rels/document.xml.rels").async("string") : "";
+    if (info._doiRel) rels = rels.replace(new RegExp(`(<Relationship\\b[^>]*Id="${info._doiRel}"[^>]*Target=")[^"]*(")`), "$1{{DOIURL}}$2").replace(new RegExp(`(<Relationship\\b[^>]*Target=")[^"]*("[^>]*Id="${info._doiRel}")`), "$1{{DOIURL}}$2");
+    delete info._doiRel;
     rels = rels.replace(/<Relationship\b[^>]*\/>/g, (rel) => {
       const id = (/Id="([^"]+)"/.exec(rel) || [])[1];
       if (/\/(hyperlink|image|comments|commentsExtended|commentsIds|people|commentsExtensible)"/.test(rel) && !used.has(id)) return "";
@@ -224,6 +292,17 @@
       else if (/\.(xml|rels)$/.test(n)) {
         data = await zin.file(n).async("string");
         if (n === "word/fontTable.xml") data = data.replace(/<w:embed(?:Regular|Bold|Italic|BoldItalic)\b[^>]*\/>/g, "");
+        // header berjalan JE3S: "Penulis & Penulis | Nama Jurnal, 2026, 7(4): 179–190" -> {{RUNHEAD}}
+        if (layout === "je3s" && /^word\/header\d*\.xml$/.test(n)) {
+          data = data.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
+            const tx = pp.replace(/<w:instrText[\s\S]*?<\/w:instrText>/g, "").replace(/<[^>]+>/g, "");
+            if (!/\|/.test(tx) || !/\d{4}/.test(tx)) return pp;
+            const rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(pp) || [])[1] || "";
+            const ppr = (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(pp) || [""])[0];
+            if (!info.journalName) { const jm = /\|\s*([^,|]+?),\s*\d{4}/.exec(tx); if (jm) info.journalName = jm[1].trim(); }
+            return `<w:p>${ppr}${run("{{RUNHEAD}}", rp)}</w:p>`;
+          });
+        }
         if (n === "word/settings.xml") data = data.replace(/<w:(?:embedTrueTypeFonts|embedSystemFonts|saveSubsetFonts)\b[^>]*\/>/g, "").replace(/<w:rsids>[\s\S]*?<\/w:rsids>/, "");
         if (n === "_rels/.rels") data = data.replace(/<Relationship\b[^>]*webextension[^>]*\/>/g, "");
         if (n === "[Content_Types].xml") data = data.replace(/<Override\b[^>]*PartName="\/word\/(?:webextensions|fonts)\/[^"]*"[^>]*\/>/g, "").replace(/<Override\b[^>]*PartName="\/word\/(?:comments|commentsExtended|commentsIds|commentsExtensible|people)\.xml"[^>]*\/>/g, "").replace(/<Default Extension="odttf"[^>]*\/>/g, "");
@@ -245,6 +324,7 @@
     const f = z.file("word/document.xml");
     if (!f) return "";
     const t = (await f.async("string")).replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "");
+    if (/^\s*How to Cite\s*:/mi.test(t) && /^\s*Abstract\s*:/mi.test(t)) return "je3s";
     if (/^\s*ARTICLE INFO\s*$/m.test(t)) return "jepsi";
     if (/^\s*1\.\s*INTRODUCTION\s*$/m.test(t)) return "ijober";
     return "";
@@ -262,12 +342,12 @@
         return f ? Object.assign({}, s, { title: f.title }) : s;
       });
     }
-    p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic };
+    p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "" };
     return p;
   }
 
   /** info tambahan untuk TplDocgen.generate({ journalInfo }) dari profil jurnal tambahan */
-  const journalInfoOf = (profile) => (profile && profile.custom ? { doiPrefix: profile.custom.doiPrefix, dateFormat: profile.custom.dateFormat || undefined, citeVolumeItalic: profile.custom.citeVolumeItalic } : {});
+  const journalInfoOf = (profile) => (profile && profile.custom ? { doiPrefix: profile.custom.doiPrefix, dateFormat: profile.custom.dateFormat || undefined, citeVolumeItalic: profile.custom.citeVolumeItalic, keywordSep: profile.custom.keywordSep || undefined } : {});
 
   return { build, makeProfile, journalInfoOf, dateFormatOf, guessLayout };
 });

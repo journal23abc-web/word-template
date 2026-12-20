@@ -1123,7 +1123,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
-  const GEN_VER = "13.3";
+  const GEN_VER = "14.4";
   const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
   const TM2 = () => window.TplMeta;
   const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");
@@ -1187,7 +1187,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const cj = customJournals()[value.slice(7)];
       if (!cj) throw new Error("Jurnal tambahan tidak ditemukan; pilih ulang template.");
       const prof = E.clone(state.store.profiles[cj.profileName] || S.makeProfile(E.presetFor(cj.layout), cj, cj.abbrev));
-      prof.custom = prof.custom || { id: cj.id, layout: cj.layout, doiPrefix: cj.doiPrefix, dateFormat: cj.dateFormat, citeVolumeItalic: cj.citeVolumeItalic };
+      prof.custom = prof.custom || { id: cj.id, layout: cj.layout, doiPrefix: cj.doiPrefix, dateFormat: cj.dateFormat, citeVolumeItalic: cj.citeVolumeItalic, keywordSep: cj.keywordSep };
       return { value, layout: cj.layout, profile: prof, journalInfo: S.journalInfoOf(prof), label: cj.abbrev, custom: cj,
         skeleton: async () => { const b = await SKDB.get(cj.id); if (!b) throw new Error("kerangka jurnal tambahan tidak ditemukan di penyimpanan add-in; tambahkan ulang dari file contoh"); return b; } };
     }
@@ -1292,7 +1292,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
     }).join("");
     let lay = $("#genJournal").value; try { lay = genTarget().layout; } catch (e) { /* */ }
     const jinfo = ((window.TplDocgen && window.TplDocgen.JOURNAL_INFO) || {})[lay] || {};
-    const cite = (jinfo.front || "jepsi") === "jepsi";
+    const cite = (jinfo.front || "jepsi") !== "ijober"; // JEPSI & JE3S: data terbitan + How to Cite
     const extras = gen.a.extras.length ? `<p class="hint">Bagian tambahan dari naskah (diletakkan sebelum REFERENCES): ${gen.a.extras.map((x) => esc(x.title)).join(", ")}.</p>` : "";
     const nMissing = ["title", "people", "email", "abstract", "keywords"].filter((k) => genStatus(k) === "contoh").length + gen.a.sections.filter((x) => !x.found && !(f.sections[x.key] || "").trim()).length;
     host.innerHTML = `
@@ -1490,7 +1490,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const r = await D.generate({ analysis: gen.a.analysis, skeleton: sk, profile: T.profile, base: T.layout, journalInfo: T.journalInfo, JSZip: window.JSZip, meta: genMetaFromForm(), manualSections: gen.form.sections });
       const opt = { compression: "DEFLATE", mimeType: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
       const [base64, blob] = await Promise.all([r.zip.generateAsync(Object.assign({ type: "base64" }, opt)), r.zip.generateAsync(Object.assign({ type: "blob" }, opt))]);
-      gen.result = { base64, blob, report: r.report, cite: ((D.JOURNAL_INFO[T.layout] || {}).front || "jepsi") === "jepsi", journal: T.label };
+      gen.result = { base64, blob, report: r.report, cite: ((D.JOURNAL_INFO[T.layout] || {}).front || "jepsi") !== "ijober", journal: T.label };
       $("#genResult").innerHTML = genReport(gen.result);
       const o = $("#genOpen"); if (o) o.addEventListener("click", genOpen);
       $("#genSave").addEventListener("click", genSave);
@@ -1559,7 +1559,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const prof = S.makeProfile(E.presetFor(info.layout), info, pname);
       state.store.profiles[pname] = prof;
       customJournals()[info.id] = { id: info.id, journalName: info.journalName, abbrev: info.abbrev, layout: info.layout, doiPrefix: info.doiPrefix,
-        dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, sections: info.sections, issue: info.issue, profileName: pname, created: new Date().toISOString().slice(0, 10) };
+        dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "", sections: info.sections, issue: info.issue, profileName: pname, created: new Date().toISOString().slice(0, 10) };
       saveStore();
       renderTemplate();
       initGenJournals("custom:" + info.id);

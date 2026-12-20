@@ -21,7 +21,7 @@
   const META = () => (typeof TplMeta !== "undefined" ? TplMeta : (typeof self !== "undefined" && self.TplMeta) || (typeof require === "function" ? require("./meta.js") : null));
 
   /** Kerangka template yang tersedia (file di src/templates). */
-  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx" };
+  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx" };
   /** info redaksi per jurnal (awalan DOI) */
   /**
    * Gaya halaman depan & isi per jurnal:
@@ -34,6 +34,10 @@
     jepsi: { front: "jepsi", doiPrefix: "10.66314/jepsi",
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     // IJOBER: Heading 1 sudah berjarak 24 pt di atasnya, jadi tanpa baris kosong sebelum judul bagian
+    // JE3S: kop jurnal di kotak teks halaman 1 (Vol/No/pp, DOI), header berjalan "Penulis | Jurnal, tahun, vol(no): hlm",
+    // tanggal "Month D, YYYY" sebaris, "Abstract:" & "Keywords:" sebaris, "How to Cite:" (volume miring)
+    je3s: { front: "je3s", doiPrefix: "10.62794/je3s", dateFormat: "M D, YYYY", citeVolumeItalic: false, keywordSep: ", ",
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     ijober: { front: "ijober", numberSubheads: true, blankBeforeSection: false, textEquation: { align: "Centered", bold: true },
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
   };
@@ -64,7 +68,7 @@
     history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
     pages: "1–15",
   };
-  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER };
+  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER };
   const DUMMY = DUMMY_JEPSI;
 
 
@@ -781,7 +785,7 @@
       let align = header ? (T.headerAlign || T.cellAlign || "Left") : (T.cellAlign || "Left");
       if (align === "Auto") align = header ? "Centered" : "Left";
       if (T.firstColLeft && isFirst) align = "Left";
-      const f = { before: +T.cellBefore || 0, after: +T.cellAfter || 0, line: 1, align, leftIndent: 0, firstIndent: 0 };
+      const f = { before: +T.cellBefore || 0, after: +T.cellAfter || 0, line: +T.cellLine || 1, align, leftIndent: 0, firstIndent: 0 };
       const borders = `<w:tcBorders>${r === 0 ? B(true) : ""}${r === hRows - 1 ? '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>' : r === n - 1 ? '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>' : ""}</w:tcBorders>`;
       const paras = (c.paras && c.paras.length ? c.paras : [[]]).map((runs) => {
         let rr = (runs || []).map((x) => Object.assign({}, x, { b: header ? !!T.headerBold || !!x.b : !!x.b }));
@@ -926,6 +930,10 @@
     else if (f.b === false) els.push(["w:b", '<w:b w:val="0"/>'], ["w:bCs", '<w:bCs w:val="0"/>']);
     if (f.i === true) els.push(["w:i", "<w:i/>"], ["w:iCs", "<w:iCs/>"]);
     else if (f.i === false) els.push(["w:i", '<w:i w:val="0"/>'], ["w:iCs", '<w:iCs w:val="0"/>']);
+    // tautan (DOI, e-mail): biru bergaris bawah bila kerangka tidak menentukan sendiri
+    if (f.href) { const k = els.findIndex((e) => e[0] === "w:color" && /w:val="(000000|auto)"/.test(e[1])); if (k >= 0) els.splice(k, 1); }
+    if (f.href && !els.some((e) => e[0] === "w:color" || e[0] === "w:rStyle")) els.push(["w:color", '<w:color w:val="0563C1"/>']);
+    if (f.href && !els.some((e) => e[0] === "w:u" || e[0] === "w:rStyle")) els.push(["w:u", '<w:u w:val="single"/>']);
     if (f.sup) els.push(["w:vertAlign", '<w:vertAlign w:val="superscript"/>']);
     else if (f.sub) els.push(["w:vertAlign", '<w:vertAlign w:val="subscript"/>']);
     const ord = (n) => { const k = RPR_ORDER.indexOf(n); return k < 0 ? 999 : k; };
@@ -1013,6 +1021,7 @@
   function fillFront(doc, m, journalName, jinfo, ctx) {
     jinfo = jinfo || {};
     if (jinfo.front === "ijober") return fillFrontIjober(doc, m, ctx, jinfo);
+    if (jinfo.front === "je3s") return fillFrontJe3s(doc, m, journalName, ctx, jinfo);
     const sameAff = m.affiliations.length;
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
     const ar = [];
@@ -1038,6 +1047,64 @@
       { text: journalName + (jinfo.citeVolumeItalic ? `, ${e.volume}` : ""), i: true },
       { text: `${jinfo.citeVolumeItalic ? "" : `, ${e.volume}`}(${e.number}), ${e.pages}. ${e.doi}` },
     ]]);
+    return doc;
+  }
+
+  /** penulis untuk header berjalan: "Wicaksono & Leniwati", "Wicaksono et al.", "Wicaksono" */
+  function runAuthors(m) {
+    const M = META();
+    const sur = (n) => (M ? M.apaName(n).split(",")[0] : String(n).trim().split(/\s+/).pop());
+    const a = m.authors.map((x) => sur(x.name));
+    return a.length >= 3 ? `${a[0]} et al.` : a.join(" & ");
+  }
+  const pad2 = (x) => (/^\d$/.test(String(x)) ? "0" + x : String(x));
+  const unpad = (x) => String(x).replace(/^0+(?=\d)/, "");
+  /** afiliasi dikelompokkan dengan nomor penulisnya (IJOBER, JE3S) */
+  function groupedAffs(m) {
+    const order = [];
+    m.authors.forEach((a) => a.aff.forEach((n) => { if (!order.includes(n)) order.push(n); }));
+    m.affiliations.forEach((_, i) => { if (!order.includes(i + 1)) order.push(i + 1); });
+    return order.map((n) => {
+      const nums = m.authors.map((a, i) => (a.aff.includes(n) ? i + 1 : 0)).filter(Boolean);
+      return nums.length ? [{ text: nums.join(","), sup: true }, { text: m.affiliations[n - 1] }] : [{ text: m.affiliations[n - 1] }];
+    });
+  }
+
+  /**
+   * JE3S: judul (kotak teks kop jurnal tetap), "Nama1*, Nama2", "1,2Instansi", e-mail bertaut, Received/Revised/Accepted sebaris,
+   * "Abstract:" sebaris (abstrak satu paragraf), "Keywords:" dipisah koma, "How to Cite:" APA (nama jurnal & volume miring, DOI bertaut),
+   * kop halaman 1: Vol./No./pp. & DOI; header berjalan diisi di generate().
+   */
+  function fillFrontJe3s(doc, m, journalName, ctx, jinfo) {
+    const df = jinfo.dateFormat || "M D, YYYY", e = m.editorial;
+    doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
+    const ar = [];
+    m.authors.forEach((a, i) => {
+      if (i) ar.push({ text: ", " });
+      ar.push({ text: a.name });
+      ar.push({ text: String(i + 1) + (a.corresponding ? "*" : ""), sup: true });
+    });
+    doc = replaceToken(doc, "AUTHORS", [ar]);
+    doc = replaceToken(doc, "AFF", groupedAffs(m));
+    doc = replaceToken(doc, "EMAIL", [[{ text: m.email, href: "mailto:" + m.email }]], ctx);
+    doc = replaceToken(doc, "RECEIVED", [[{ text: fmtDate(m.history.received, df) }]]);
+    doc = replaceToken(doc, "REVISED", [[{ text: fmtDate(m.history.revised, df) }]]);
+    doc = replaceToken(doc, "ACCEPTED", [[{ text: fmtDate(m.history.accepted, df) }]]);
+    // abstrak satu paragraf setelah label "Abstract:" (abstrak terstruktur digabung, label tetap bold)
+    const abs = [];
+    m.abstract.forEach((p, k) => { if (k) abs.push({ text: " " }); p.forEach((x) => abs.push({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub })); });
+    doc = replaceToken(doc, "ABSTRACT", [abs]);
+    doc = replaceToken(doc, "KWLINE", [[{ text: m.keywords.map(capFirst).join(jinfo.keywordSep || ", ") }]]);
+    const t = m.citeTitle.replace(/\s+$/, "");
+    doc = replaceToken(doc, "CITE", [[
+      { text: `${m.citeAuthors} (${e.year}). ${t}${/[.?!]$/.test(t) ? "" : "."} ` },
+      { text: journalName + (jinfo.citeVolumeItalic !== false ? `, ${unpad(e.volume)}` : ""), i: true },
+      { text: `${jinfo.citeVolumeItalic !== false ? "" : `, ${unpad(e.volume)}`}(${unpad(e.number)}), ${e.pages}. ` },
+      { text: e.doi, href: e.doi },
+    ]], ctx);
+    // kop jurnal di kotak teks (ada dua salinan: DrawingML & VML cadangan)
+    doc = doc.replace(/Vol\.\s*\d+,\s*No\.\s*\d+,\s*([^<,]+),\s*pp\.\s*\{\{PAGES\}\}/g, (x, my) => `Vol. ${esc(pad2(unpad(e.volume)))}, No. ${esc(pad2(unpad(e.number)))}, ${my}, pp. ${esc(e.pages.replace(/–/g, "-"))}`)
+      .replace(/\{\{PAGES\}\}/g, esc(e.pages.replace(/–/g, "-"))).replace(/\{\{DOI\}\}/g, esc(e.doi));
     return doc;
   }
 
@@ -1075,11 +1142,15 @@
 
   /** info terbitan dari header kerangka: "Vol. 2 No. 2 (2026)" */
   async function headerInfo(zip) {
-    const names = Object.keys(zip.files).filter((n) => /^word\/header\d*\.xml$/.test(n));
+    const names = Object.keys(zip.files).filter((n) => /^word\/header\d*\.xml$/.test(n)).concat(["word/document.xml"]);
     for (const n of names) {
-      const t = (await zip.file(n).async("string")).replace(/<[^>]+>/g, "");
+      if (!zip.file(n)) continue;
+      const t = (await zip.file(n).async("string")).replace(/<[^>]+>/g, "").replace(/\{\{[A-Z0-9]+\}\}/g, "");
       const m = /Vol\.?\s*(\d+)\s*,?\s*No\.?\s*(\d+)\s*\(?\s*(\d{4})?/i.exec(t);
-      if (m) return { volume: m[1], number: m[2], year: m[3] || "" };
+      if (m) {
+        const y = m[3] || ((/\b(20\d{2}|19\d{2})\b/.exec(t.slice(m.index, m.index + 60)) || [])[1]) || "";
+        return { volume: unpad(m[1]), number: unpad(m[2]), year: y };
+      }
     }
     return {};
   }
@@ -1299,8 +1370,17 @@
       if (add.length) doc = doc.replace(dstRoot[0], dstRoot[0].replace(/>$/, " " + add.join(" ") + ">"));
     }
     out.file("word/document.xml", doc);
+    // header berjalan (JE3S): "Penulis & Penulis | Nama Jurnal, tahun, vol(no): halaman"
+    for (const n of Object.keys(out.files).filter((f) => /^word\/header\d*\.xml$/.test(f))) {
+      let h = await out.file(n).async("string");
+      if (!h.includes("{{RUNHEAD}}")) continue;
+      const e = meta.editorial;
+      h = replaceToken(h, "RUNHEAD", [[{ text: `${runAuthors(meta)} | ${(profile.journal && profile.journal.name) || ""}, ${e.year}, ${unpad(e.volume)}(${unpad(e.number)}): ${e.pages}` }]]);
+      out.file(n, h);
+    }
     // relasi: hyperlink & media
     let rels = await out.file("word/_rels/document.xml.rels").async("string");
+    rels = rels.replace(/\{\{DOIURL\}\}/g, escAttr(meta.editorial.doi));
     let ct = await out.file("[Content_Types].xml").async("string");
     const relXml = [];
     ctx.links.forEach((l) => relXml.push(`<Relationship Id="${l.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="${escAttr(l.url)}" TargetMode="External"/>`));

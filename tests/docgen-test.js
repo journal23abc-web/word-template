@@ -1,4 +1,4 @@
-// node tests/docgen-test.js <dir berisi naskah uji>  — uji Templating (TplDocgen) untuk JEPSI
+// node tests/docgen-test.js <dir berisi naskah uji>  — uji Templating (TplDocgen) untuk JEPSI, IJOBER, JE3S
 const fs = require("fs"), path = require("path"), assert = require("assert");
 const JSZip = require(process.env.JSZIP || "/opt/node-tools/node_modules/jszip");
 global.TplMath = require("../src/math.js");
@@ -90,6 +90,7 @@ let fail = 0;
       concl: "CONCLUSIONS", date: "January, 14 2026", leak: /Eyong|akorolly|Bamenda/ },
     { file: path.join(dir, "t.docx"), layout: "jepsi", name: "JEPSI lewat file contoh", journal: "Journal of Education Psychology and Social Development", abbrev: "JEPSI", concl: "CONCLUSION", leak: /Nasreen|nasreengul|Taunsa/ },
     { file: process.env.IJ_FIX1 || "/home/claude/ij/fix1.docx", layout: "ijober", name: "IJOBER lewat file contoh", abbrev: "IJOBER", concl: "4. CONCLUSIONS AND SUGGESTION", leak: /donnyarvisu|Leniwati/ },
+    { file: process.env.JE3S || "/home/claude/je/je.docx", layout: "je3s", name: "JE3S lewat file contoh", journal: "Journal of Economic Education and Entrepreneurship Studies", abbrev: "JE3S", doi: "10.62794/je3s", concl: "CONCLUSIONS", date: "April 18, 2026", leak: /Wicaksono|Leniwati|nurlillah/ },
   ];
   for (const c of SK) {
     if (!fs.existsSync(c.file)) { console.log("lewati", c.name); continue; }
@@ -113,6 +114,37 @@ let fail = 0;
       if (c.journal && c.layout === "jepsi") assert.ok(paras.some((x) => x.startsWith("To cite") && x.includes(c.journal) && (!c.doi || x.includes(c.doi))), "To cite memakai nama jurnal & DOI contoh");
       assert.strictEqual(r.report.references, 88, "referensi 003");
       console.log(`✓ ${c.name}: ${b.info.abbrev}, ${Math.round(sk.length / 1024)} KB, bagian: ${b.info.sections.map((x) => x.title).join(" | ")}`);
+    } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
+  }
+  // JE3S bawaan: naskah copyedit JE3S dibuat ulang dari dirinya sendiri, dan naskah 003 dengan template JE3S
+  const JE = process.env.JE3S || "/home/claude/je/je.docx";
+  for (const c of [{ file: JE, name: "JE3S (contoh sendiri)", refs: 35, links: 51, title: "Internal Audit and Accounting", run: "Wicaksono & Leniwati | Journal of Economic Education and Entrepreneurship Studies, " },
+    { file: path.join(dir, "m.docx"), name: "003 sebagai JE3S", refs: 88, links: 119, title: "Algorithmic Social Insulation", run: "Garba & Olorunfemi | Journal of Economic Education and Entrepreneurship Studies, " }]) {
+    if (!fs.existsSync(c.file)) { console.log("lewati", c.name); continue; }
+    try {
+      const skj = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.je3s));
+      const r = await G.generate({ source: fs.readFileSync(c.file), skeleton: skj, profile: E.presetFor("je3s"), JSZip, base: "je3s", editorial: { volume: "7", number: "4", year: "2026", pages: "179–190", doi: "https://doi.org/10.62794/je3s.v7i4.421" } });
+      const rp = r.report;
+      assert.strictEqual(rp.references, c.refs, "jumlah referensi");
+      assert.strictEqual(rp.citations.links, c.links, "jumlah tautan sitasi");
+      assert.deepStrictEqual(rp.citations.unmatched, [], "sitasi tanpa pasangan");
+      assert.deepStrictEqual(rp.outline.map((o) => o.title).slice(0, 4), ["INTRODUCTION", "METHOD", "RESULTS AND DISCUSSION", "CONCLUSIONS"]);
+      const doc = await r.zip.file("word/document.xml").async("string");
+      assert.ok(!/\{\{[A-Z0-9]+\}\}/.test(doc), "penanda tersisa");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
+      assert.ok(paras.some((x) => x.includes(c.title)), "judul");
+      assert.ok(paras.some((x) => /^Received: \w+ \d{1,2}, \d{4}; Revised: \w+ \d{1,2}, \d{4}; Accepted: \w+ \d{1,2}, \d{4}$/.test(x)), "baris tanggal JE3S");
+      assert.ok(paras.some((x) => x.startsWith("Abstract:")) && paras.some((x) => /^Keywords?: [A-Z]/.test(x)), "Abstract:/Keywords:");
+      const hc = paras.find((x) => x.startsWith("How to Cite:"));
+      assert.ok(hc && hc.includes("Journal of Economic Education and Entrepreneurship Studies, 7(4), 179–190. https://doi.org/10.62794/je3s.v7i4.421"), "How to Cite: " + hc);
+      assert.ok(paras.some((x) => x.includes("Vol. 07, No. 04,") && x.includes("pp. 179-190")), "kop jurnal Vol./No./pp.");
+      const hdr = (await r.zip.file("word/header1.xml").async("string")).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+      assert.ok(hdr.includes(c.run + "2026, 7(4): 179–190"), "header berjalan: " + hdr);
+      const rels = await r.zip.file("word/_rels/document.xml.rels").async("string");
+      assert.ok(rels.includes('Target="https://doi.org/10.62794/je3s.v7i4.421"') && !rels.includes("{{"), "tautan DOI kop jurnal");
+      const bms = [...doc.matchAll(/w:bookmarkStart [^>]*w:name="([^"]+)"/g)].map((m) => m[1]);
+      [...doc.matchAll(/w:anchor="([^"]+)"/g)].forEach((m) => assert.ok(bms.includes(m[1]), "tautan tanpa bookmark: " + m[1]));
+      console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
   try {
