@@ -1129,7 +1129,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
-  const GEN_VER = "14.5";
+  const GEN_VER = "14.6";
   const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
   const TM2 = () => window.TplMeta;
   const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");
@@ -1193,7 +1193,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const cj = customJournals()[value.slice(7)];
       if (!cj) throw new Error("Jurnal tambahan tidak ditemukan; pilih ulang template.");
       const prof = E.clone(state.store.profiles[cj.profileName] || S.makeProfile(E.presetFor(cj.layout), cj, cj.abbrev));
-      prof.custom = prof.custom || { id: cj.id, layout: cj.layout, doiPrefix: cj.doiPrefix, dateFormat: cj.dateFormat, citeVolumeItalic: cj.citeVolumeItalic, keywordSep: cj.keywordSep };
+      prof.custom = prof.custom || { id: cj.id, layout: cj.layout, doiPrefix: cj.doiPrefix, dateFormat: cj.dateFormat, citeVolumeItalic: cj.citeVolumeItalic, keywordSep: cj.keywordSep, kwPeriod: cj.kwPeriod, noDoi: cj.noDoi };
       return { value, layout: cj.layout, profile: prof, journalInfo: S.journalInfoOf(prof), label: cj.abbrev, custom: cj,
         skeleton: async () => { const b = await SKDB.get(cj.id); if (!b) throw new Error("kerangka jurnal tambahan tidak ditemukan di penyimpanan add-in; tambahkan ulang dari file contoh"); return b; } };
     }
@@ -1462,6 +1462,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       <p class="hint">${sample.length ? `Masih memakai <b>data contoh</b>: ${esc(sample.join(", "))}` : "Semua isian halaman depan dari naskah/isian manual"}; data redaksi (${r.cite ? "riwayat artikel, volume/nomor, halaman, DOI" : "tanggal Received/Revised/Accepted"})${rp.front.history === "naskah" ? " sebagian dari naskah" : " berupa data contoh"}. Periksa juga sub-heading dan tabel sebelum dikirim.</p>
       ${rp.citations ? `<details class="gitem"><summary class="ghead"><span class="gname">Bookmark &amp; tautan sitasi</span><span class="gchip ${rp.citations.uncited.length || rp.citations.unmatched.length ? "miss" : "ok"}">${fmtN(rp.citations.links)} tautan</span></summary>
         <p class="hint m0">Sitasi di teks dan sebutan Tabel/Gambar ditautkan (biru) ke bookmark entri daftar pustaka dan judul tabel/gambar, seperti naskah copyedit. ${fmtN(rp.citations.cited)} dari ${fmtN(rp.citations.references)} referensi dikutip di teks.</p>
+        ${rp.ieee && rp.ieee.converted ? `<p class="hint m0"><b>Gaya IEEE:</b> sitasi (Penulis, tahun) diubah menjadi [n] sesuai urutan kemunculan, dan daftar pustaka ditulis ulang gaya IEEE serta diurutkan menurut nomor.${rp.ieee.check.length ? ` Periksa manual (bentuk entri tidak dikenali): ${esc(rp.ieee.check.join("; "))}.` : ""}</p>` : ""}
         ${rp.citations.uncited.length ? `<p class="glog"><b>Tidak ditemukan di teks:</b> ${esc(rp.citations.uncited.join("; "))}</p>` : ""}
         ${rp.citations.unmatched.length ? `<p class="glog"><b>Sitasi tanpa pasangan di daftar pustaka:</b> ${esc(rp.citations.unmatched.join("; "))}</p>` : ""}
       </details>` : ""}`;
@@ -1565,7 +1566,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
       const prof = S.makeProfile(E.presetFor(info.layout), info, pname);
       state.store.profiles[pname] = prof;
       customJournals()[info.id] = { id: info.id, journalName: info.journalName, abbrev: info.abbrev, layout: info.layout, doiPrefix: info.doiPrefix,
-        dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "", sections: info.sections, issue: info.issue, profileName: pname, created: new Date().toISOString().slice(0, 10) };
+        dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "", kwPeriod: info.kwPeriod !== false, noDoi: !!info.noDoi, sections: info.sections, issue: info.issue, profileName: pname, created: new Date().toISOString().slice(0, 10) };
       saveStore();
       renderTemplate();
       initGenJournals("custom:" + info.id);

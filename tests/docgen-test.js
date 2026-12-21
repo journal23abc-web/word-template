@@ -90,6 +90,7 @@ let fail = 0;
       concl: "CONCLUSIONS", date: "January, 14 2026", leak: /Eyong|akorolly|Bamenda/ },
     { file: path.join(dir, "t.docx"), layout: "jepsi", name: "JEPSI lewat file contoh", journal: "Journal of Education Psychology and Social Development", abbrev: "JEPSI", concl: "CONCLUSION", leak: /Nasreen|nasreengul|Taunsa/ },
     { file: process.env.IJ_FIX1 || "/home/claude/ij/fix1.docx", layout: "ijober", name: "IJOBER lewat file contoh", abbrev: "IJOBER", concl: "4. CONCLUSIONS AND SUGGESTION", leak: /donnyarvisu|Leniwati/ },
+    { file: process.env.COMIT || "/home/claude/nw/s.docx", layout: "jepsi", name: "COMIT lewat file contoh", journal: "Computational Media and Immersive Technologies", abbrev: "COMIT", concl: "CONCLUSIONS", date: "April 18, 2026", leak: /Yundong|ethanwu|Quanzhou/ },
     { file: process.env.JE3S || "/home/claude/je/je.docx", layout: "je3s", name: "JE3S lewat file contoh", journal: "Journal of Economic Education and Entrepreneurship Studies", abbrev: "JE3S", doi: "10.62794/je3s", concl: "CONCLUSIONS", date: "April 18, 2026", leak: /Wicaksono|Leniwati|nurlillah/ },
   ];
   for (const c of SK) {
@@ -116,6 +117,49 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${b.info.abbrev}, ${Math.round(sk.length / 1024)} KB, bagian: ${b.info.sections.map((x) => x.title).join(" | ")}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // COMIT bawaan: naskah COMIT 77–98 dibuat ulang dari dirinya sendiri, dan naskah 003 dengan template COMIT
+  const CM = process.env.COMIT || "/home/claude/nw/s.docx";
+  for (const c of [{ file: CM, name: "COMIT (contoh sendiri)", refs: 32, links: 66, r1: "[1] J. B. Bayer, P. Triệu, and N. B. Ellison, “Social media elements, ecologies, and effects,” Annual Review of Psychology, vol. 71, pp. 471–497, 2020, doi: 10.1146/annurev-psych-010419-050944.", s1: "view information produced by their social connections [1], [2].", cite: "Wu, Y., Lin, R., Kong, W., Lv, T., Chen, Y., & Wu, J. (2026). Associations between fitness-related social media usage motivations and fitness management behaviors among university students. Computational Media and Immersive Technologies, 1(1), 77–98." },
+    { file: path.join(dir, "m.docx"), name: "003 sebagai COMIT", refs: 88, links: 120, r1: "[1] M. Bond et al., “A meta systematic review of artificial intelligence in higher education: A call for increased ethics, collaboration, and rigour,” International Journal of Educational Technology in Higher Education, vol. 21, Art. no. 4, 2024, doi: 10.1186/s41239-023-00436-z.", s1: "Kestin et al. [5] demonstrated", cite: "Garba, U., & Olorunfemi, P. A. (2026). Algorithmic social insulation: Generative AI tutoring, social anxiety, and undergraduate alienation. Computational Media and Immersive Technologies, 1(1), 77–98." }]) {
+    if (!fs.existsSync(c.file)) { console.log("lewati", c.name); continue; }
+    try {
+      const skc = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.comit));
+      const r = await G.generate({ source: fs.readFileSync(c.file), skeleton: skc, profile: E.presetFor("comit"), JSZip, base: "comit", editorial: { volume: "1", number: "1", year: "2026", pages: "77–98", doi: "" } });
+      const rp = r.report;
+      assert.strictEqual(rp.references, c.refs, "jumlah referensi");
+      assert.strictEqual(rp.citations.links, c.links, "jumlah tautan sitasi");
+      assert.deepStrictEqual(rp.citations.unmatched, [], "sitasi tanpa pasangan");
+      const doc = await r.zip.file("word/document.xml").async("string");
+      assert.ok(!/\{\{[A-Z0-9]+\}\}/.test(doc), "penanda tersisa");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<w:br\/>/g, "\n").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
+      // gaya IEEE: [n] urut kemunculan, daftar pustaka IEEE bernomor
+      assert.ok(rp.ieee && rp.ieee.converted, "dikonversi ke IEEE");
+      assert.ok(paras.includes(c.r1), "entri IEEE [1]: " + paras.find((x) => x.startsWith("[1] ")));
+      assert.ok(paras.some((x) => x.includes(c.s1)), "sitasi [n] di teks");
+      const nums = paras.filter((x) => /^\[\d+\] /.test(x)).map((x) => +/^\[(\d+)\]/.exec(x)[1]);
+      assert.deepStrictEqual(nums, nums.map((_, k) => k + 1), "daftar pustaka urut 1..n");
+      const hc = paras.find((x) => x.startsWith("To cite this article"));
+      assert.strictEqual(hc, "To cite this article: " + c.cite, "To cite (tanpa DOI)");
+      assert.ok(paras.some((x) => /^Received: \w+ \d{1,2}, \d{4}\nRevised: \w+ \d{1,2}, \d{4}\nAccepted: \w+ \d{1,2}, \d{4}$/.test(x)), "Article History tiga baris");
+      const kw = paras.filter((x) => /;$/.test(x)).length;
+      assert.ok(kw >= 2 && !paras.some((x) => /^[A-Z][a-z ]+\.$/.test(x) && x.length < 40), "kata kunci per baris tanpa titik akhir");
+      const hdr = (await r.zip.file("word/header3.xml").async("string")).replace(/<[^>]+>/g, "");
+      assert.ok(hdr.includes("Vol. 1 No. 1 (2026)") && !hdr.includes("{{"), "header halaman 1: Vol. 1 No. 1 (2026)");
+      const bms = [...doc.matchAll(/w:bookmarkStart [^>]*w:name="([^"]+)"/g)].map((m) => m[1]);
+      [...doc.matchAll(/w:anchor="([^"]+)"/g)].forEach((m) => assert.ok(bms.includes(m[1]), "tautan tanpa bookmark: " + m[1]));
+      console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
+    } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
+  }
+  // header Vol/No ikut data terbitan (kerangka dari file contoh)
+  try {
+    const skc = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.comit));
+    const r = await G.generate({ source: fs.readFileSync(path.join(dir, "m.docx")), skeleton: skc, profile: E.presetFor("comit"), JSZip, base: "comit", editorial: { volume: "2", number: "3", year: "2027", pages: "1–20", doi: "https://doi.org/10.1/x" } });
+    const hdr = (await r.zip.file("word/header3.xml").async("string")).replace(/<[^>]+>/g, "");
+    assert.ok(hdr.includes("Vol. 2 No. 3 (2027)"), hdr.slice(0, 120));
+    const doc = (await r.zip.file("word/document.xml").async("string")).replace(/<[^>]+>/g, "");
+    assert.ok(doc.includes("Technologies, 2(3), 1–20. https://doi.org/10.1/x"), "DOI ditulis bila diisi");
+    console.log("✓ COMIT: header Vol. 2 No. 3 (2027) & DOI bila diisi");
+  } catch (e) { fail++; console.log(`✗ COMIT header/DOI: ${e.message}`); }
   // JE3S bawaan: naskah copyedit JE3S dibuat ulang dari dirinya sendiri, dan naskah 003 dengan template JE3S
   const JE = process.env.JE3S || "/home/claude/je/je.docx";
   for (const c of [{ file: JE, name: "JE3S (contoh sendiri)", refs: 35, links: 51, title: "Internal Audit and Accounting", run: "Wicaksono & Leniwati | Journal of Economic Education and Entrepreneurship Studies, " },

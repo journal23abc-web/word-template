@@ -412,7 +412,8 @@
       if (/^\s+$/.test(w)) return w;
       const core = w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
       let out = w;
-      const keep = !core || /\p{Lu}.*\p{Lu}/u.test(core) || /\d/.test(core) || /^\p{Ll}/u.test(core) === false && (COUNTRY_SET.has(normC(core)) || /^(I|AI|ICT|STEM|COVID|English|Indonesian|Malaysian|Nigerian|Chinese|Korean|Japanese|Islamic|Muslim|Arabic|African|Asian|European|American|Javanese|Bahasa|Microsoft|Google|Python|Excel|Office)$/.test(core) || /^(Indonesia|Nigeria|Pakistan|Malaysia|Africa|Asia|Europe)/.test(core));
+      // "Fitness-Related" -> "fitness-related"; akronim per bagian tanda hubung tetap ("COVID-19", "AI-Based")
+      const keep = !core || core.split(/[-‐–]/).some((x) => /\p{Lu}.*\p{Lu}/u.test(x)) || /\d/.test(core) || /^\p{Ll}/u.test(core) === false && (COUNTRY_SET.has(normC(core)) || /^(I|AI|ICT|STEM|COVID|English|Indonesian|Malaysian|Nigerian|Chinese|Korean|Japanese|Islamic|Muslim|Arabic|African|Asian|European|American|Javanese|Bahasa|Microsoft|Google|Python|Excel|Office)$/.test(core) || /^(Indonesia|Nigeria|Pakistan|Malaysia|Africa|Asia|Europe)/.test(core));
       if (!first && !keep) out = w.toLowerCase();
       if (first && core) { out = w.replace(/\p{L}/u, (c) => c.toUpperCase()); }
       first = /[:?!.]$/.test(w);

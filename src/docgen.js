@@ -21,7 +21,7 @@
   const META = () => (typeof TplMeta !== "undefined" ? TplMeta : (typeof self !== "undefined" && self.TplMeta) || (typeof require === "function" ? require("./meta.js") : null));
 
   /** Kerangka template yang tersedia (file di src/templates). */
-  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx" };
+  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx", comit: "templates/comit.docx" };
   /** info redaksi per jurnal (awalan DOI) */
   /**
    * Gaya halaman depan & isi per jurnal:
@@ -34,6 +34,10 @@
     jepsi: { front: "jepsi", doiPrefix: "10.66314/jepsi",
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     // IJOBER: Heading 1 sudah berjarak 24 pt di atasnya, jadi tanpa baris kosong sebelum judul bagian
+    // COMIT: tata letak seperti JEPSI (tabel ARTICLE INFO | ABSTRACT); kata kunci per baris dipisah ";" tanpa titik di akhir,
+    // Article History dalam satu sel (ganti baris), "To cite this article" tanpa DOI (jurnal belum ber-DOI), header "Vol. 1 No. 1 (2026)"
+    comit: { front: "jepsi", doiPrefix: "", noDoi: true, kwPeriod: false, dateFormat: "M D, YYYY", citeVolumeItalic: true,
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     // JE3S: kop jurnal di kotak teks halaman 1 (Vol/No/pp, DOI), header berjalan "Penulis | Jurnal, tahun, vol(no): hlm",
     // tanggal "Month D, YYYY" sebaris, "Abstract:" & "Keywords:" sebaris, "How to Cite:" (volume miring)
     je3s: { front: "je3s", doiPrefix: "10.62794/je3s", dateFormat: "M D, YYYY", citeVolumeItalic: false, keywordSep: ", ",
@@ -68,7 +72,7 @@
     history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
     pages: "1–15",
   };
-  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER };
+  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER, comit: DUMMY_JEPSI };
   const DUMMY = DUMMY_JEPSI;
 
 
@@ -711,6 +715,7 @@
   /** pecah run pada batas sitasi dan tandai run bertaut (anchor + kelompok) */
   function linkRuns(runs, C) {
     if (!C || !runs || !runs.length) return runs;
+    if (C.ieee) runs = ieeeRewrite(runs, C);
     const text = runs.map((r) => r.text || "").join("");
     const sp = citeSpans(text, C);
     if (!sp.length) return runs;
@@ -736,6 +741,244 @@
     }
     C.links += sp.length;
     return out;
+  }
+
+  /* ------------------------------------------------------------------ */
+  /*  Gaya IEEE (mis. COMIT): sitasi APA -> [n] urut kemunculan,          */
+  /*  daftar pustaka APA -> IEEE bernomor                                 */
+  /* ------------------------------------------------------------------ */
+  /** "Wu, Y." -> "Y. Wu"; lembaga apa adanya */
+  const ieeeName = ([sur, ini]) => (ini ? `${ini.replace(/\s+/g, " ").trim()} ${sur}` : sur);
+  function ieeeAuthors(names) {
+    const n = names.map(ieeeName).filter(Boolean);
+    if (n.length > 6) return `${n[0]} et al.`;
+    if (n.length <= 1) return n[0] || "";
+    if (n.length === 2) return `${n[0]} and ${n[1]}`;
+    return `${n.slice(0, -1).join(", ")}, and ${n[n.length - 1]}`;
+  }
+  /**
+   * satu entri APA (runs bermiring) -> { runs IEEE, ok } ; ok=false bila bentuknya tidak dikenali (perlu dicek manual)
+   * artikel: A. Author, B. Author, and C. Author, “Judul,” Jurnal, vol. 1, no. 2, pp. 3–4, 2026, doi: 10.x/y.
+   * buku: A. Author, Judul. Penerbit, 2026.   bab: A. Author, “Judul bab,” in Judul buku, E. Editor, Ed. Penerbit, 2026, pp. 1–20.
+   */
+  /** “Judul,” — kutipan di dalam judul jadi kutip tunggal; judul yang berakhir ? / ! tanpa koma */
+  const qTitle = (t) => {
+    t = t.trim().replace(/[“"]([^”"]*)[”"]/g, "‘$1’");
+    return /[?!]$/.test(t) ? `“${t}” ` : `“${t},” `;
+  };
+  function ieeeRefRuns(r, num) {
+    const E = ENG();
+    let runs = (r.it.runs || []).map((x) => ({ text: x.text || "", i: !!x.i }));
+    let t = runs.map((x) => x.text).join("");
+    if (!runs.some((x) => x.i) && E.apaAutoItalic) { runs = E.apaAutoItalic(runs).map((x) => ({ text: x.text || "", i: !!x.i })); t = runs.map((x) => x.text).join(""); }
+    const ym = /\((\d{4})[a-z]?(?:,[^)]*)?\)\.?\s*|\(n\.d\.\)\.?\s*/.exec(t);
+    const out = [{ text: `[${num}] ` }];
+    const A = ieeeAuthors(r.names);
+    if (!ym) return { runs: out.concat(runs), ok: false };
+    const year = ym[1] || "n.d.";
+    const off = ym.index + ym[0].length;
+    let rest = t.slice(off);
+    // DOI / URL di akhir
+    let doi = "", url = "";
+    const um = /\s*(https?:\/\/(?:dx\.)?doi\.org\/(10\.\S+?)|doi:\s*(10\.\S+?)|https?:\/\/\S+?)\.?\s*$/i.exec(rest);
+    if (um) { doi = (um[2] || um[3] || "").replace(/[.,;]+$/, ""); url = doi ? "" : um[1].replace(/[.,;]+$/, ""); rest = rest.slice(0, um.index); }
+    rest = rest.replace(/\s+$/, "");
+    // rentang miring relatif terhadap rest
+    const ital = [];
+    let pos = 0;
+    runs.forEach((x) => { const a = pos - off, b = pos + x.text.length - off; pos += x.text.length; if (x.i && b > 0 && a < rest.length) ital.push([Math.max(0, a), Math.min(rest.length, b)]); });
+    const merged = [];
+    ital.forEach(([a, b]) => { const l = merged[merged.length - 1]; if (l && a <= l[1] + 1) l[1] = Math.max(l[1], b); else merged.push([a, b]); });
+    const tail = (s) => s.replace(/^[\s.,]+|[\s.,]+$/g, "");
+    const fin = (parts) => {
+      const o = out.concat(parts);
+      const last = o[o.length - 1];
+      if (last && /\.$/.test(last.text) && (url || !doi)) last.text = last.text.replace(/\.+$/, "");
+      if (doi) o.push({ text: `, doi: ${doi}.` }); else if (url) o.push({ text: `. [Online]. Available: ${url}` }); else o.push({ text: "." });
+      return o.filter((x) => x.text);
+    };
+    const firstIt = merged[0];
+    if (firstIt && firstIt[0] <= 1) {
+      // buku: judul miring langsung setelah tahun
+      const title = tail(rest.slice(firstIt[0], firstIt[1]));
+      let after = rest.slice(firstIt[1]).trim();
+      const ed = /^\(([^)]*ed\.[^)]*)\)\.?\s*/i.exec(after);
+      if (ed) after = after.slice(ed[0].length);
+      // penerjemah/penyunting: "(M. Cole, V. John-Steiner, & S. Scribner, Eds.)." -> ", M. Cole, V. John-Steiner, and S. Scribner, Eds."
+      const eds = /^\(([^)]*\bEds?\.|[^)]*\bTrans\.)\)\.?\s*/.exec(after);
+      if (eds) after = after.slice(eds[0].length);
+      const pub = tail(after);
+      const edTxt = (ed ? ", " + ed[1] : "") + (eds ? ", " + eds[1].replace(/,?\s*&\s*/g, ", and ").replace(/\s+,/g, ",") : "");
+      return { runs: fin([{ text: `${A}, ` }, { text: title, i: true }, { text: `${edTxt}${pub ? `${/\.$/.test(edTxt) ? "" : "."} ${pub}, ` : ", "}${year}` }]), ok: true };
+    }
+    if (firstIt) {
+      const before = rest.slice(0, firstIt[0]);
+      const itx = rest.slice(firstIt[0], firstIt[1]);
+      const after = rest.slice(firstIt[1]);
+      const ch = /^(.*?[.?!])\s+In\b\s*(.*)$/s.exec(before.trim());
+      if (ch) {
+        // bab buku / prosiding: "Judul bab. In A. Editor (Ed.), Judul buku (pp. 1–20). Penerbit."
+        const chTitle = ch[1].replace(/\.$/, "");
+        const eds = tail(ch[2]).replace(/\s*\((Eds?)\.\)\s*$/i, ", $1.").replace(/&/g, "and");
+        const pp = /\((?:Vol\.\s*([^,)]+),\s*)?pp\.\s*([^)]+)\)/.exec(after);
+        const pub = tail(after.replace(/\((?:Vol\.[^)]*?,\s*)?pp\.[^)]*\)/, ""));
+        const head = `${pp && pp[1] ? ", vol. " + pp[1].trim() : ""}${eds ? ", " + eds : ""}`;
+        return { runs: fin([{ text: `${A}, ${qTitle(chTitle)}in ` }, { text: tail(itx), i: true }, { text: `${head}${head && !/\.$/.test(head) ? "." : head ? "" : "."} ${pub ? pub + ", " : ""}${year}${pp ? ", pp. " + pp[2].trim() : ""}` }]), ok: true };
+      }
+      // artikel jurnal: "Judul. Jurnal, 12(3), 45–67."
+      const title = before.trim().replace(/\.$/, "");
+      const jv = /^(.*?)(?:,\s*(\d+))?\s*,?\s*$/.exec(itx.trim());
+      const journal = tail(jv ? jv[1] : itx);
+      const vol = jv && jv[2] ? jv[2] : "";
+      // volume boleh di luar bagian miring: "Jurnal, 71(3), 471–497" / "Jurnal, 2021(5), Article CD012932"
+      const am = (vol ? /^\s*()(?:\(([^)]+)\))?\s*,?\s*(.*)$/s : /^\s*,?\s*(\d+)?\s*(?:\(([^)]+)\))?\s*,?\s*(.*)$/s).exec(after);
+      const vol2 = vol || (am && am[1]) || "";
+      const no = am && am[2] ? am[2] : "";
+      const pg = tail(am ? am[3] : "");
+      let pages = "";
+      if (/^Article\s+/i.test(pg)) pages = `Art. no. ${pg.replace(/^Article\s+/i, "")}`;
+      else if (/^[A-Za-z]?\d+\s*[–-]\s*[A-Za-z]?\d+$/.test(pg)) pages = `pp. ${pg.replace(/\s*[–-]\s*/, "–")}`;
+      else if (/^[A-Za-z]?\d+$/.test(pg)) pages = `Art. no. ${pg}`; // nomor artikel (e219, 13018, 101974)
+      else if (pg) pages = pg;
+      const bits = [vol2 && `vol. ${vol2}`, no && `no. ${no}`, pages].filter(Boolean).join(", ");
+      return { runs: fin([{ text: `${A}, ${qTitle(title)}` }, { text: journal, i: true }, { text: `${bits ? ", " + bits : ""}, ${year}` }]), ok: !!title && !!journal };
+    }
+    // tanpa bagian miring (laporan, laman web, dll.)
+    const tm = /^(.*?[.?!])\s+(.*)$/s.exec(rest);
+    const title = tm ? tm[1].replace(/\.$/, "") : tail(rest);
+    const src2 = tm ? tail(tm[2]) : "";
+    return { runs: fin([{ text: `${A}, ${qTitle(title)}${src2 ? src2 + ", " : ""}${year}` }]), ok: false };
+  }
+  /** kelompok sitasi APA di teks -> pengganti IEEE: [{a, b, items: [{pre, bm, loc}], rest: [teks tak dikenal]}] */
+  function ieeeSpans(text, C, quiet) {
+    const out = [];
+    const reP = /\(([^()]*?(?:\d{4}[a-z]?|n\.d\.)(?:,\s*(?:pp?\.|para\.)\s*[\d–-]+)?)\)/g;
+    let m;
+    while ((m = reP.exec(text))) {
+      const items = [], rest = [];
+      m[1].split(";").forEach((part) => {
+        const pre = (/^\s*(?:see\s+(?:also\s+)?|e\.g\.,?\s*|cf\.\s*)/i.exec(part) || [""])[0];
+        let core = part.slice(pre.length).trim();
+        const loc = (/,\s*((?:pp?\.|para\.)\s*[\d–-]+)\s*$/.exec(core) || [])[1] || "";
+        if (loc) core = core.replace(/,\s*(?:pp?\.|para\.)\s*[\d–-]+\s*$/, "");
+        const my = /^(.*?,\s*)(\d{4}[a-z]?)((?:,\s*\d{4}[a-z]?)+)\s*$/.exec(core);
+        const cands = my ? [my[1] + my[2]].concat(my[3].split(",").map((x) => x.trim()).filter(Boolean).map((y) => my[1] + y)) : [core];
+        let any = false;
+        cands.forEach((c, k) => { const bm = resolveCite(C, c, quiet); if (bm) { items.push({ pre: k ? "" : pre.trim(), bm, loc }); any = true; } });
+        if (!any) rest.push(part.trim());
+      });
+      if (items.length) out.push({ a: m.index, b: m.index + m[0].length, items, rest, paren: true });
+    }
+    const taken = (a) => out.some((x) => a >= x.a && a < x.b);
+    NARR.lastIndex = 0;
+    while ((m = NARR.exec(text))) {
+      if (taken(m.index)) continue;
+      let txt = m[1], an = resolveCite(C, txt + ", " + m[2], true);
+      while (!an && /,\s/.test(txt)) { txt = txt.slice(txt.indexOf(", ") + 2); an = resolveCite(C, txt + ", " + m[2], true); }
+      if (!an) { if (!quiet) resolveCite(C, m[1] + ", " + m[2]); continue; }
+      const p0 = m.index + m[0].length - (m[2].length + 2); // posisi "(" tahun
+      out.push({ a: p0, b: m.index + m[0].length, items: [{ pre: "", bm: an, loc: "" }], rest: [], paren: false });
+    }
+    // referensi tanpa tahun yang disitasi lewat judulnya ("Equality Act 2010"): judul tetap, [n] ditambahkan sesudahnya
+    C.refs.forEach((r) => {
+      if (!r.title) return;
+      let i = text.indexOf(r.title);
+      while (i >= 0) {
+        if (!taken(i) && !/^\s*\[\d/.test(text.slice(i + r.title.length))) { out.push({ a: i, b: i + r.title.length, items: [{ pre: "", bm: r.bm, loc: "" }], rest: [], keep: r.title }); if (!quiet) C.cited.add(r.bm); }
+        i = text.indexOf(r.title, i + 1);
+      }
+    });
+    return out.sort((x, y) => x.a - y.a);
+  }
+  /** runs dengan sitasi APA -> runs dengan [n] bertaut (dipakai di linkRuns bila C.ieee) */
+  function ieeeRewrite(runs, C) {
+    const text = runs.map((r) => r.text || "").join("");
+    const sp = ieeeSpans(text, C, false);
+    if (!sp.length) return runs;
+    const styleAt = (a) => { let p = 0; for (const r of runs) { if (a < p + (r.text || "").length) return r; p += (r.text || "").length; } return runs[runs.length - 1] || {}; };
+    const sliceRuns = (a, b) => {
+      const o = []; let p = 0;
+      runs.forEach((r) => { const t = r.text || "", s = Math.max(a, p), e = Math.min(b, p + t.length); if (e > s) o.push(Object.assign({}, r, { text: t.slice(s - p, e - p) })); p += t.length; });
+      return o;
+    };
+    const out = [];
+    let cur = 0;
+    sp.forEach((x) => {
+      if (x.a < cur) return;
+      out.push(...sliceRuns(cur, x.a));
+      if (x.keep) out.push(...sliceRuns(x.a, x.b), Object.assign({}, styleAt(x.a), { text: " ", anchor: undefined, link: undefined }));
+      const base = Object.assign({}, styleAt(x.a), { i: false, sup: false, sub: false, anchor: undefined, link: undefined });
+      // nomor diurutkan; >=3 nomor berurutan tanpa halaman -> rentang [n]–[m]
+      const its = x.items.map((i) => Object.assign({}, i, { n: C.num[i.bm] })).filter((i) => i.n);
+      const pres = [...new Set(its.map((i) => i.pre).filter(Boolean))];
+      const plainN = its.filter((i) => !i.loc).sort((a, b) => a.n - b.n), withLoc = its.filter((i) => i.loc);
+      const uniq = []; plainN.forEach((i) => { if (!uniq.length || uniq[uniq.length - 1].n !== i.n) uniq.push(i); });
+      const groups = [];
+      uniq.forEach((i) => { const g = groups[groups.length - 1]; if (g && i.n === g[g.length - 1].n + 1) g.push(i); else groups.push([i]); });
+      const toks = [];
+      groups.forEach((g) => { if (g.length >= 3) toks.push({ range: [g[0], g[g.length - 1]] }); else g.forEach((i) => toks.push({ one: i })); });
+      withLoc.forEach((i) => toks.push({ one: i }));
+      if (pres.length) out.push(Object.assign({}, base, { text: pres.join(" ") + " " }));
+      toks.forEach((tk, k) => {
+        if (k) out.push(Object.assign({}, base, { text: ", " }));
+        if (tk.range) {
+          out.push(Object.assign({}, base, { text: `[${tk.range[0].n}]`, anchor: tk.range[0].bm, lg: ++C.group }));
+          out.push(Object.assign({}, base, { text: "–" }));
+          out.push(Object.assign({}, base, { text: `[${tk.range[1].n}]`, anchor: tk.range[1].bm, lg: ++C.group }));
+          C.links += 2;
+        } else {
+          out.push(Object.assign({}, base, { text: `[${tk.one.n}${tk.one.loc ? ", " + tk.one.loc : ""}]`, anchor: tk.one.bm, lg: ++C.group }));
+          C.links++;
+        }
+      });
+      if (x.rest.length) out.push(Object.assign({}, base, { text: ` (${x.rest.join("; ")})` }));
+      cur = x.b;
+    });
+    out.push(...sliceRuns(cur, text.length));
+    return out.filter((r) => r.text);
+  }
+  /** teks polos sebuah item (termasuk sel tabel) untuk urutan kemunculan sitasi */
+  function itemTexts(it) {
+    const E = ENG();
+    if (it.type === "table") return (it.rich || []).flatMap((row) => row.flatMap((c) => (c.paras || []).map((ps) => E.plain(ps || []))));
+    return [E.plain(it.runs || [])];
+  }
+  /**
+   * IEEE: nomor referensi = urutan sitasi pertama di teks (referensi yang tidak disitasi di belakang),
+   * daftar pustaka disusun ulang & ditulis gaya IEEE. Naskah yang sudah bernomor [n] dibiarkan.
+   */
+  function toIeee(planned, C) {
+    const E = ENG();
+    const refItems = [];
+    planned.forEach((p) => (p.items || []).forEach((it) => { if (it.type === "ref") refItems.push(it); }));
+    const numbered = refItems.filter((it) => /^\s*(\[\d+\]|\d+\.(?!\d))/.test(E.plain(it.runs || []))).length;
+    if (!refItems.length || numbered > refItems.length / 2) return { converted: false, native: numbered > 0 };
+    C.ieee = true; C.num = {};
+    const order = [];
+    planned.forEach((p) => (p.items || []).forEach((it) => {
+      if (NO_LINK.has(it.type) && it.type !== "caption") return;
+      itemTexts(it).forEach((t) => ieeeSpans(t, C, true).forEach((x) => x.items.forEach((i) => { if (!order.includes(i.bm)) order.push(i.bm); })));
+    }));
+    C.cited = new Set(); C.unmatched = [];
+    const byBm = new Map(C.refs.map((r) => [r.bm, r]));
+    const seq = order.map((bm) => byBm.get(bm)).filter(Boolean);
+    C.refs.forEach((r) => { if (!seq.includes(r)) seq.push(r); });
+    seq.forEach((r, k) => { C.num[r.bm] = k + 1; });
+    const check = [];
+    seq.forEach((r) => {
+      const x = ieeeRefRuns(r, C.num[r.bm]);
+      r.it.runs = x.runs; r.it.ieee = true;
+      if (!x.ok) check.push(`[${C.num[r.bm]}] ${r.names[0][0]} (${r.year})`);
+    });
+    // susun ulang butir daftar pustaka sesuai nomor
+    planned.forEach((p) => {
+      if (!p.items || !p.items.some((it) => it.type === "ref")) return;
+      const refs = p.items.filter((it) => it.type === "ref");
+      const sorted = refs.slice().sort((a, b) => (C.num[a.bookmark] || 1e9) - (C.num[b.bookmark] || 1e9));
+      let k = 0;
+      p.items = p.items.map((it) => (it.type === "ref" ? sorted[k++] : it));
+    });
+    return { converted: true, uncited: C.refs.filter((r) => !order.includes(r.bm)).map((r) => `[${C.num[r.bm]}] ${r.names[0][0]} (${r.year})`), check };
   }
   const NO_LINK = new Set(["ref", "caption", "heading", "section", "equation", "blank", "skip"]);
   function bookmarkWrap(pXml, name, ctx) {
@@ -809,6 +1052,9 @@
         const full = lines.join(" ");
         let lw = Math.max(0, ...full.split(" ").map((x) => x.length));
         if (full.length <= 12) lw = Math.max(lw, full.length); // isi pendek (angka, "7.823 (19)") tidak dipatah
+        // angka statistik tanpa huruf ("[0.051, 0.279]; 0.005", "−0.12 (0.04)") juga tidak dipatah bila tidak terlalu panjang
+        const numeric = full.length <= 24 && !/\p{L}{2,}/u.test(full);
+        if (numeric) lw = Math.max(lw, Math.ceil(full.length * 0.9));
         const ll = Math.max(0, ...lines.map((x) => x.length));
         if (sp === 1) {
           mins[c0] = Math.max(mins[c0], Math.min(W / 3, lw * chTw * 1.12 + 300)); // + ruang huruf tebal & margin sel
@@ -996,7 +1242,8 @@
       doi: ed.doi || "",
     };
     const jinfo = (opts && opts.journalInfo) || {};
-    if (!r.editorial.doi) r.editorial.doi = `https://doi.org/${jinfo.doiPrefix || "10.00000/journal"}.v${r.editorial.volume}i${r.editorial.number}.0000`;
+    if (!r.editorial.doi && jinfo.noDoi) r.editorial.doi = ""; // jurnal belum ber-DOI: tidak diberi DOI contoh
+    else if (!r.editorial.doi) r.editorial.doi = `https://doi.org/${jinfo.doiPrefix || "10.00000/journal"}.v${r.editorial.volume}i${r.editorial.number}.0000`;
     else if (!/^https?:/i.test(r.editorial.doi)) r.editorial.doi = "https://doi.org/" + r.editorial.doi.replace(/^doi:\s*/i, "");
     r.src = src;
     r.citeAuthors = M ? M.apaAuthors(r.authors.map((a) => a.name)) : r.authors.map((a) => a.name).join(", ");
@@ -1034,7 +1281,7 @@
     doc = replaceToken(doc, "AUTHORS", [ar]);
     doc = replaceToken(doc, "AFF", m.affiliations.map((t, i) => [{ text: String(i + 1), sup: true }, { text: t }]));
     doc = replaceToken(doc, "EMAIL", [[{ text: m.email }]]);
-    doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: capFirst(k) + (i < m.keywords.length - 1 ? ";" : ".") }]));
+    doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: capFirst(k) + (i < m.keywords.length - 1 ? ";" : jinfo.kwPeriod === false ? "" : ".") }]));
     doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }))));
     const df = jinfo.dateFormat || "M D, YYYY";
     doc = replaceToken(doc, "RECEIVED", [[{ text: fmtDate(m.history.received, df) }]]);
@@ -1045,7 +1292,7 @@
     doc = replaceToken(doc, "CITE", [[
       { text: `${m.citeAuthors} (${e.year}). ${t}${/[.?!]$/.test(t) ? "" : "."} ` },
       { text: journalName + (jinfo.citeVolumeItalic ? `, ${e.volume}` : ""), i: true },
-      { text: `${jinfo.citeVolumeItalic ? "" : `, ${e.volume}`}(${e.number}), ${e.pages}. ${e.doi}` },
+      { text: `${jinfo.citeVolumeItalic ? "" : `, ${e.volume}`}(${e.number}), ${e.pages}.${e.doi ? " " + e.doi : ""}` },
     ]]);
     return doc;
   }
@@ -1321,6 +1568,8 @@
     if (jinfo.numberSubheads) planned.forEach((p) => { const m = /^(\d+)\.\s/.exec(p.title); if (m && p.items) numberSubheads(p.items, m[1], p.synth); });
     // bookmark daftar pustaka/tabel/gambar + tautan sitasi
     if (jinfo.linkCitations !== false) ctx.cite = buildCiteIndex(planned);
+    // gaya IEEE (profil citeStyle "ieee", mis. COMIT): sitasi & daftar pustaka APA dikonversi ke IEEE bernomor
+    report.ieee = ctx.cite && profile.references && profile.references.citeStyle === "ieee" ? toIeee(planned, ctx.cite) : null;
     ctx.jinfo = jinfo;
 
     // tahap 2: XML
@@ -1371,10 +1620,15 @@
     }
     out.file("word/document.xml", doc);
     // header berjalan (JE3S): "Penulis & Penulis | Nama Jurnal, tahun, vol(no): halaman"
-    for (const n of Object.keys(out.files).filter((f) => /^word\/header\d*\.xml$/.test(f))) {
+    for (const n of Object.keys(out.files).filter((f) => /^word\/(header|footer)\d*\.xml$/.test(f))) {
       let h = await out.file(n).async("string");
-      if (!h.includes("{{RUNHEAD}}")) continue;
       const e = meta.editorial;
+      // "Vol. {{VOL}} No. {{NO}} ({{YEAR}})" di header: data terbitan
+      if (/\{\{(VOL|NO|YEAR)\}\}/.test(h)) {
+        h = h.replace(/\{\{VOL\}\}/g, esc(unpad(e.volume))).replace(/\{\{NO\}\}/g, esc(unpad(e.number))).replace(/\{\{YEAR\}\}/g, esc(e.year));
+        out.file(n, h);
+      }
+      if (!h.includes("{{RUNHEAD}}")) continue;
       h = replaceToken(h, "RUNHEAD", [[{ text: `${runAuthors(meta)} | ${(profile.journal && profile.journal.name) || ""}, ${e.year}, ${unpad(e.volume)}(${unpad(e.number)}): ${e.pages}` }]]);
       out.file(n, h);
     }

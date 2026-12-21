@@ -1477,7 +1477,8 @@
       }
       // normalisasi doi: -> https://doi.org/
       if (rc.doiFormat !== "keep") runs = mapRunsText(runs, (s) => s.replace(/\bdoi:\s*(10\.)/gi, "https://doi.org/$1"));
-      if (rc.autoItalic) runs = rc.citeStyle === "ieee" ? ieeeAutoItalic(runs) : apaAutoItalic(runs);
+      // IEEE hanya untuk entri bernomor [1]/1.; entri APA (Penulis, A. (tahun)…) tetap dimiringkan gaya APA
+      if (rc.autoItalic) runs = rc.citeStyle === "ieee" && /^(?:\[\d+\]|\d+\.(?!\d))/.test(t) ? ieeeAutoItalic(runs) : apaAutoItalic(runs);
       if (rc.linkDoi) runs = linkUrls(runs);
       items.push({ type: "ref", runs: normalizeRuns(runs) });
     }
@@ -1512,7 +1513,12 @@
       case "abstract": c = Object.assign({}, P.abstract || DEFAULT_PROFILE.abstract, { bold: false }); break;
       case "quote": case "quoteAttr": c = P.quote || P.body; left = (c.leftCm || 0) * CM; break;
       case "equation": c = Object.assign({}, P.body, { align: (P.equation && P.equation.align) || "Centered" }); break;
-      case "ref": c = P.references; left = (c.hangingCm || 0) * CM; first = -left; break;
+      case "ref": {
+        c = P.references;
+        // profil IEEE (mis. COMIT) yang menerima daftar pustaka APA tanpa nomor: indentasi gantung APA
+        const apa = c.apaHangingCm && !/^\s*(\[\d+\]|\d+\.(?!\d))/.test(plain(it.runs || []));
+        left = ((apa ? c.apaHangingCm : c.hangingCm) || 0) * CM; first = -left; break;
+      }
       case "blank": c = Object.assign({}, P.body, { before: 0, after: 0 }); break;
       default: c = P.body; first = (c.firstIndentCm || 0) * CM;
     }

@@ -42,7 +42,7 @@
     const style = ppr && kid(ppr, "w:pStyle") ? kid(ppr, "w:pStyle").attrs["w:val"] : "";
     return { node: p, text: runs.map((r) => r.text).join("").replace(ZW, "").trim(), runs, pPr: ppr ? raw(src, ppr) : "", style, jc: ppr && kid(ppr, "w:jc") ? kid(ppr, "w:jc").attrs["w:val"] : "" };
   }
-  const run = (text, rpr) => `<w:r>${rpr || ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`;
+  const run = (text, rpr) => (text === "\n" ? `<w:r>${rpr || ""}<w:br/></w:r>` : `<w:r>${rpr || ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`);
   const para = (pi, parts) => `<w:p>${pi.pPr}${parts.map(([t, rpr]) => run(t, rpr)).join("")}</w:p>`;
   const rprOf = (pi, pred) => { const r = pi.runs.find((x) => x.text.trim() && pred(x)); return r ? r.rpr : (pi.runs[0] ? pi.runs[0].rpr : ""); };
   const noBold = (rpr) => rpr.replace(/<w:bCs?(?: w:val="[^"]*")?\/>/g, "");
@@ -158,7 +158,7 @@
         if (n.name !== "w:p") continue;
         const p = pInfo(src, n), t = p.text;
         if (!t) continue;
-        if (/^Keywords?\b/i.test(t)) { inKw = true; inHist = false; const rest = t.replace(/^Keywords?\s*:?\s*/i, ""); if (rest) { replaceNode(n, para(p, [[t.slice(0, t.length - rest.length), rprOf(p, (r) => r.b)], ["{{KW}}", rprOf(p, (r) => !r.b)]])); kwDone = true; } continue; }
+        if (/^Keywords?\b/i.test(t)) { inKw = true; inHist = false; const rest = t.replace(/^Keywords?\s*:?\s*/i, ""); if (rest) { info.kwPeriod = /\.\s*$/.test(rest); replaceNode(n, para(p, [[t.slice(0, t.length - rest.length), rprOf(p, (r) => r.b)], ["{{KW}}", rprOf(p, (r) => !r.b)]])); kwDone = true; } continue; }
         if (/^Article History/i.test(t)) { inHist = true; inKw = false; continue; }
         if (/^(ARTICLE INFO|ABSTRACT)$/i.test(t) || /open access/i.test(t)) { inKw = inHist = false; continue; }
         if (/^To cite this article/i.test(t)) {
@@ -169,6 +169,7 @@
           if (it) info.journalName = it;
           const doi = /doi\.org\/(10\.\d{4,9}\/[A-Za-z]+)/i.exec(t);
           if (doi) info.doiPrefix = doi[1];
+          info.noDoi = !/doi\.org|\bdoi:/i.test(t); // jurnal belum ber-DOI (mis. COMIT): DOI tidak ditulis di "To cite"
           const iss = /,\s*(\d+)\((\d+)\)/.exec(t);
           if (iss) info.issue = `Vol. ${iss[1]} No. ${iss[2]}`;
           const lab = rprOf(p, (r) => r.b), val = noBold(rprOf(p, (r) => !r.b && !r.i));
@@ -178,11 +179,17 @@
         }
         if (t.length > 200 && !absDone) { replaceNode(n, para(p, [["{{ABSTRACT}}", rprOf(p, () => true)]])); absDone = true; inKw = inHist = false; continue; }
         if (t.length > 200) { replaceNode(n, ""); continue; }
-        if (inKw) { if (!kwDone) { replaceNode(n, para(p, [["{{KW}}", rprOf(p, () => true)]])); kwDone = true; } else replaceNode(n, ""); continue; }
+        if (inKw) { info.kwPeriod = /\.\s*$/.test(t); if (!kwDone) { replaceNode(n, para(p, [["{{KW}}", rprOf(p, () => true)]])); kwDone = true; } else replaceNode(n, ""); continue; }
         if (inHist) {
           const m = /^(Received|Revised|Accepted|Published|Available online)\s*:/i.exec(t);
-          if (m && !info.dateFormat) info.dateFormat = dateFormatOf(t.slice(m[0].length).trim());
-          if (m) { const lab = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); replaceNode(n, para(p, [[lab + ": ", rprOf(p, () => true)], ["{{" + lab.toUpperCase().split(" ")[0] + "}}", rprOf(p, () => true)]])); }
+          if (m && !info.dateFormat) info.dateFormat = dateFormatOf(t.slice(m[0].length).trim().split(/(?=Revised|Accepted|Published)/i)[0].trim());
+          const all = [...t.matchAll(/(Received|Revised|Accepted)\s*:/gi)];
+          if (m && all.length > 1) {
+            // "Received: …<br/>Revised: …<br/>Accepted: …" dalam satu paragraf (dipisah ganti baris)
+            const rp = rprOf(p, () => true), parts = [];
+            all.forEach((x, k) => { const lab = x[1][0].toUpperCase() + x[1].slice(1).toLowerCase(); if (k) parts.push(["\n", rp]); parts.push([lab + ": ", rp], ["{{" + lab.toUpperCase() + "}}", rp]); });
+            replaceNode(n, para(p, parts));
+          } else if (m) { const lab = m[1][0].toUpperCase() + m[1].slice(1).toLowerCase(); replaceNode(n, para(p, [[lab + ": ", rprOf(p, () => true)], ["{{" + lab.toUpperCase().split(" ")[0] + "}}", rprOf(p, () => true)]])); }
         }
       }
       if (!absDone) warnings.push("Paragraf abstrak di contoh tidak ditemukan.");
@@ -293,6 +300,8 @@
       else if (/\.(xml|rels)$/.test(n)) {
         data = await zin.file(n).async("string");
         if (n === "word/fontTable.xml") data = data.replace(/<w:embed(?:Regular|Bold|Italic|BoldItalic)\b[^>]*\/>/g, "");
+        // header "… Vol. 1 No. 1 (2026)" -> Vol. {{VOL}} No. {{NO}} ({{YEAR}}): ikut data terbitan yang diisi di panel
+        if (layout !== "je3s" && /^word\/header\d*\.xml$/.test(n)) data = issueTokens(data);
         // header berjalan JE3S: "Penulis & Penulis | Nama Jurnal, 2026, 7(4): 179–190" -> {{RUNHEAD}}
         if (layout === "je3s" && /^word\/header\d*\.xml$/.test(n)) {
           data = data.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
@@ -339,6 +348,27 @@
    * kertas dan judul langsung di bawahnya.
    */
   const KOP_TOP_CM = 1.39, TITLE_TOP_CM = 4.1;
+  const RE_ISSUE = /Vol\.?\s*\d+\s*,?\s*No\.?\s*\d+(?:\s*,?\s*\(?\s*\d{4}\s*\)?)?/i;
+  /** paragraf header berisi "Vol. 1 No. 1 (2026)" (teks boleh terpecah di banyak run) -> penanda, format tanda baca dipertahankan */
+  function issueTokens(xml) {
+    return xml.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
+      if (/<w:drawing|<w:pict|<w:txbx|<w:fldChar|<w:instrText/.test(pp)) return pp;
+      const runs = [...pp.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)].map((m) => ({ rpr: (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m[1]) || [""])[0], text: [...m[1].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((x) => x[1]).join(""), tab: /<w:tab\/>/.test(m[1]) }));
+      const tx = runs.map((r) => r.text).join("");
+      const m = RE_ISSUE.exec(tx);
+      if (!m) return pp;
+      let k = 0; const tok = ["{{VOL}}", "{{NO}}", "{{YEAR}}"];
+      const mid = m[0].replace(/\d+/g, () => tok[k++] || "");
+      // rPr: awalan = run pertama yang berisi teks, bagian Vol = run yang memuat "Vol", akhiran = run terakhir
+      let pos = 0, rVol = runs.find((r) => /\S/.test(r.text)) || runs[0] || { rpr: "" };
+      for (const r of runs) { if (pos + r.text.length > m.index) { rVol = r; break; } pos += r.text.length; }
+      const first = runs.find((r) => /\S/.test(r.text)) || rVol, last = [...runs].reverse().find((r) => /\S/.test(r.text)) || rVol;
+      const ppr = (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(pp) || [""])[0], open = /^<w:p\b[^>]*>/.exec(pp)[0];
+      const pre = tx.slice(0, m.index), post = tx.slice(m.index + m[0].length);
+      return `${open}${ppr}${pre ? run(unesc(pre), first.rpr) : ""}${run(mid, rVol.rpr)}${post ? run(unesc(post), last.rpr) : ""}</w:p>`;
+    });
+  }
+  const unesc = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
   function je3sKop(src) {
     const anchors = [...src.matchAll(/<wp:anchor\b[\s\S]*?<\/wp:anchor>/g)].filter((m) => m[0].includes("{{PAGES}}") || m[0].includes("{{DOI}}"));
     if (!anchors.length) return src;
@@ -385,12 +415,14 @@
         return f ? Object.assign({}, s, { title: f.title }) : s;
       });
     }
-    p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "" };
+    p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "",
+      kwPeriod: info.kwPeriod !== false, noDoi: !!info.noDoi };
     return p;
   }
 
   /** info tambahan untuk TplDocgen.generate({ journalInfo }) dari profil jurnal tambahan */
-  const journalInfoOf = (profile) => (profile && profile.custom ? { doiPrefix: profile.custom.doiPrefix, dateFormat: profile.custom.dateFormat || undefined, citeVolumeItalic: profile.custom.citeVolumeItalic, keywordSep: profile.custom.keywordSep || undefined } : {});
+  const journalInfoOf = (profile) => (profile && profile.custom ? { doiPrefix: profile.custom.doiPrefix, dateFormat: profile.custom.dateFormat || undefined, citeVolumeItalic: profile.custom.citeVolumeItalic, keywordSep: profile.custom.keywordSep || undefined,
+  kwPeriod: profile.custom.kwPeriod, noDoi: profile.custom.noDoi || undefined } : {});
 
   return { build, makeProfile, journalInfoOf, dateFormatOf, guessLayout };
 });
