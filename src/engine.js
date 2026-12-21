@@ -236,13 +236,14 @@
     const p = clone(DEFAULT_PROFILE);
     p.name = "JE3S (Journal of Economic Education and Entrepreneurship Studies)";
     p.base = "je3s";
+    p.rev = 2; // rev 2: paragraf isi tanpa indentasi baris pertama (salinan tersimpan di panel ikut diperbarui)
     p.journal = { name: "Journal of Economic Education and Entrepreneurship Studies", abbrev: "JE3S" };
     p.equation = Object.assign({}, p.equation, { textWidthCm: 15.92 });
-    // isi 11 pt rata kiri-kanan, spasi 1,15, 0/0 pt, menjorok baris pertama 1,27 cm (juga paragraf pertama setelah judul)
+    // isi 11 pt rata kiri-kanan, spasi 1,15, 0/0 pt, TANPA indentasi baris pertama (permintaan pengguna; naskah contoh memakai 1,27 cm)
     const sp = { before: 0, after: 0, line: 1.15 };
     Object.assign(p.sectionHeading, { size: 11, align: "Left", caps: true }, sp);   // INTRODUCTION … rata kiri, tanpa nomor
     Object.assign(p.h2, sp, { align: "Left" }); Object.assign(p.h3, sp, { align: "Left" });
-    Object.assign(p.body, sp, { firstIndentCm: 1.27 });
+    Object.assign(p.body, sp, { firstIndentCm: 0 });
     Object.assign(p.caption, sp, { size: 10, figureSize: 10, titleBold: true });    // "Table 1. Judul" seluruhnya bold, 10 pt
     Object.assign(p.note, sp, { size: 10 });
     Object.assign(p.quote, sp, { leftCm: 1.27 });

@@ -58,6 +58,12 @@
       st.profiles[name] = Object.assign(E.clone(pr), { name: p.name || name }, ...Object.entries(keep).filter(([, v]) => v).map(([k, v]) => ({ [k]: v })));
       st.upgraded = (st.upgraded || []).concat(name);
     });
+    // JE3S rev 2: paragraf isi tanpa indentasi — juga untuk jurnal tambahan "seperti JE3S" yang dibuat sebelum v14.5
+    Object.values(st.profiles).forEach((p) => {
+      if ((p.base === "je3s" || (p.custom && p.custom.layout === "je3s")) && (p.rev || 0) < 2) {
+        p.body = Object.assign({}, p.body, { firstIndentCm: 0 }); p.rev = 2;
+      }
+    });
     // profil lama: aturan kutipan diganti ke APA 7 (versi lama: italic, tanpa penanganan atribusi)
     Object.values(st.profiles).forEach((p) => { if (p.quote && !p.quote.apa) delete p.quote; });
     // profil lama: tambahkan kartu ABSTRACT bila belum ada
@@ -1123,7 +1129,7 @@ const isAbs = (key) => { const x = sec(key); return !!x && x.kind === "abstract"
   }
 
   /* ---------------- templating: naskah (dokumen terbuka / file) -> periksa -> dokumen baru berformat template ---------------- */
-  const GEN_VER = "14.4";
+  const GEN_VER = "14.5";
   const gen = { file: null, useOpen: true, a: null, form: null, result: null, busy: false, checkedOnce: false };
   const TM2 = () => window.TplMeta;
   const absText = (paras) => (paras || []).map((p) => p.map((r) => r.text).join("")).join("\n\n");

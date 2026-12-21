@@ -249,6 +249,7 @@
     edits.sort((a, b) => b.s - a.s);
     edits.forEach((ed) => { src = src.slice(0, ed.s) + ed.x + src.slice(ed.e); });
     src = src.replace(/(<w:pgNumType\b[^>]*w:start=")\d+(")/g, "$11$2");
+    if (layout === "je3s") src = je3sKop(src);
 
     // ---------- 4) info jurnal dari header ----------
     let headerText = "";
@@ -331,6 +332,48 @@
   }
 
   /** profil untuk jurnal baru: salinan profil tata letak dasar + nama jurnal + judul bagian dari contoh */
+  /**
+   * Kop jurnal JE3S di halaman 1 disamakan dengan template JE3S terbaru (691-REV1): kotak kop dimulai ±1,4 cm dari tepi atas
+   * kertas (bukan menempel di tepi), judul artikel mulai ±4,1 cm dari tepi atas sehingga ada jarak ±1,1 cm di bawah kotak kop.
+   * Naskah contoh lama menaruh kotak 2,2 cm DI ATAS paragraf judul (relatif paragraf) sehingga di Word kotak menempel ke tepi
+   * kertas dan judul langsung di bawahnya.
+   */
+  const KOP_TOP_CM = 1.39, TITLE_TOP_CM = 4.1;
+  function je3sKop(src) {
+    const anchors = [...src.matchAll(/<wp:anchor\b[\s\S]*?<\/wp:anchor>/g)].filter((m) => m[0].includes("{{PAGES}}") || m[0].includes("{{DOI}}"));
+    if (!anchors.length) return src;
+    const emu = Math.round(KOP_TOP_CM * 360000), pt = Math.round(KOP_TOP_CM / 2.54 * 72 * 100) / 100;
+    for (const m of anchors.reverse()) {
+      const a = m[0].replace(/<wp:positionV relativeFrom="[^"]*">\s*<wp:posOffset>-?\d+<\/wp:posOffset>\s*<\/wp:positionV>/,
+        `<wp:positionV relativeFrom="page"><wp:posOffset>${emu}</wp:posOffset></wp:positionV>`);
+      src = src.slice(0, m.index) + a + src.slice(m.index + m[0].length);
+    }
+    // cadangan VML (Word lama): posisi yang sama, dan buang o:gfxdata (salinan lama isi kotak dari naskah contoh)
+    src = src.replace(/<v:shape\b[^>]*>/g, (tag) => {
+      if (!/mso-position-vertical-relative:text/.test(tag) || !/margin-top:-/.test(tag)) return tag;
+      return tag.replace(/margin-top:-?[\d.]+pt/, `margin-top:${pt}pt`).replace("mso-position-vertical-relative:text", "mso-position-vertical-relative:page").replace(/\s+o:gfxdata="[^"]*"/, "");
+    });
+    // paragraf judul (yang memuat kotak kop): spasi sebelum agar judul mulai ±4,1 cm dari tepi atas kertas
+    const top = +((/<w:pgMar\b[^>]*w:top="(\d+)"/.exec(src) || [])[1] || 1440);
+    const before = Math.max(0, Math.round(TITLE_TOP_CM / 2.54 * 1440 - top));
+    // paragraf judul = paragraf badan dokumen yang memuat kotak kop dan {{TITLE}} (bukan paragraf di dalam kotak teks)
+    const i = src.indexOf("{{TITLE}}"), kop = src.indexOf("{{PAGES}}");
+    const re = /<w:p(?:\s[^>]*)?>/g; re.lastIndex = src.indexOf("<w:body>");
+    const pm = re.exec(src);
+    if (i < 0 || !pm || !(pm.index < kop && kop < i)) return src;
+    const pe = pm.index + pm[0].length;
+    const pPrM = /^<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(src.slice(pe));
+    const sp = `<w:spacing w:before="${before}" w:after="0"/>`;
+    if (pPrM) {
+      let inner = pPrM[1].replace(/<w:spacing\b[^>]*\/>/, "");
+      // urutan skema: spacing sesudah pStyle/keepNext/…/numPr/pBdr/shd/tabs/suppressAutoHyphens, sebelum ind/jc/rPr
+      const k = inner.search(/<w:(ind|contextualSpacing|mirrorIndents|suppressOverlap|jc|textDirection|textAlignment|textboxTightWrap|outlineLvl|divId|cnfStyle|rPr|sectPr|pPrChange)\b/);
+      inner = k < 0 ? inner + sp : inner.slice(0, k) + sp + inner.slice(k);
+      src = src.slice(0, pe) + `<w:pPr>${inner}</w:pPr>` + src.slice(pe + pPrM[0].length);
+    } else src = src.slice(0, pe) + `<w:pPr>${sp}</w:pPr>` + src.slice(pe);
+    return src;
+  }
+
   function makeProfile(baseProfile, info, name) {
     const p = JSON.parse(JSON.stringify(baseProfile));
     p.name = name;

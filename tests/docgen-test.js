@@ -138,6 +138,8 @@ let fail = 0;
       const hc = paras.find((x) => x.startsWith("How to Cite:"));
       assert.ok(hc && hc.includes("Journal of Economic Education and Entrepreneurship Studies, 7(4), 179–190. https://doi.org/10.62794/je3s.v7i4.421"), "How to Cite: " + hc);
       assert.ok(paras.some((x) => x.includes("Vol. 07, No. 04,") && x.includes("pp. 179-190")), "kop jurnal Vol./No./pp.");
+      assert.ok(doc.includes('<wp:positionV relativeFrom="page"><wp:posOffset>500400</wp:posOffset>'), "kotak kop ±1,4 cm dari tepi atas kertas");
+      assert.ok(/<w:body><w:p\b[^>]*><w:pPr>(?:(?!<\/w:pPr>).)*<w:spacing w:before="884"/.test(doc), "judul mulai ±4,1 cm dari tepi atas kertas");
       const hdr = (await r.zip.file("word/header1.xml").async("string")).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
       assert.ok(hdr.includes(c.run + "2026, 7(4): 179–190"), "header berjalan: " + hdr);
       const rels = await r.zip.file("word/_rels/document.xml.rels").async("string");
