@@ -469,11 +469,11 @@
         }
         applyExisting(paras[j], it, profile, infos[j].bold, infos[j].italic, infos[j].style);
         if (it.type === "quote") { fixExistingQuote(paras[j], infos[j].text || "", Q); lastQuote = j; quotesFixed++; } else lastQuote = -1;
-        if (it.type === "note" && profile.note && (profile.note.labelBold || profile.note.labelItalic)) {
+        if (it.type === "note" && profile.note && (profile.note.labelBold != null || profile.note.labelItalic)) {
           const m = /^(Notes?|Catatan|Sumber|Source|Keterangan)\s*[.:]/i.exec(t);
           if (m) {
             const hit = paras[j].search(m[0], { matchCase: true }).getFirstOrNullObject();
-            if (profile.note.labelBold) hit.font.bold = true;
+            if (profile.note.labelBold != null) hit.font.bold = !!profile.note.labelBold;
             if (profile.note.labelItalic) hit.font.italic = true;
           }
         }

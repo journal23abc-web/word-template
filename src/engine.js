@@ -44,7 +44,7 @@
     h3:      { style: "Normal", size: 11, bold: true,  italic: false, align: "Justified", before: 3, after: 3, line: 1 },
     body:    { style: "Normal", size: 11, align: "Justified", firstIndentCm: 0, before: 3, after: 3, line: 1 },
     caption: { style: "Normal", size: 11, figureSize: 11, align: "Centered", labelBold: true, stripTitleItalic: true, before: 3, after: 3, line: 1 },
-    note:    { style: "Normal", size: 11, align: "Justified", labelItalic: false, before: 3, after: 4, line: 1 },
+    note:    { style: "Normal", size: 11, align: "Justified", labelItalic: true, before: 3, after: 4, line: 1 }, // "Note." miring (APA 7; naskah AIEDS 35–49 & AILLCE 92–111)
     abstract: {
       size: 10, align: "Left", before: 0, after: 0, line: 1, italic: false,
       tidy: true,               // abstrak ikut "Rapikan seluruh dokumen"
@@ -142,7 +142,7 @@
     Object.assign(p.h2, sp); Object.assign(p.h3, sp);
     Object.assign(p.body, sp);
     Object.assign(p.caption, sp, { size: 10, figureSize: 10 });   // caption tabel & gambar 10 pt, label bold
-    Object.assign(p.note, sp, { size: 10, sigBold: true });       // "**p < .01" di bawah tabel: 10 pt bold
+    Object.assign(p.note, sp, { size: 10, sigBold: true, labelItalic: false });       // "**p < .01" di bawah tabel: 10 pt bold
     Object.assign(p.quote, sp);
     // isi sel 10 pt, 6/6 pt; judul kolom bold di tengah; kolom angka/kode di tengah, kolom teks rata kiri-kanan
     Object.assign(p.table, { size: 10, cellAlign: "Auto", headerAlign: "Centered", firstColLeft: false, cellBefore: 6, cellAfter: 6 });
@@ -179,7 +179,7 @@
     Object.assign(p.h2, sp); Object.assign(p.h3, sp);
     Object.assign(p.body, sp);
     Object.assign(p.caption, { size: 10, figureSize: 10, before: 0, after: 0, line: 1, style: "Normal" }); // gaya Caption di template ini italic -> pakai Normal
-    Object.assign(p.note, { size: 10, before: 0, after: 3 });
+    Object.assign(p.note, { size: 10, before: 0, after: 3, labelItalic: false });
     Object.assign(p.quote, sp);
     Object.assign(p.table, { size: 10, cellAlign: "Left" });
     Object.assign(p.references, { before: 0, after: 3, line: 1, hangingCm: 0.85, autoItalic: false });
@@ -245,7 +245,7 @@
     Object.assign(p.h2, sp, { align: "Left" }); Object.assign(p.h3, sp, { align: "Left" });
     Object.assign(p.body, sp, { firstIndentCm: 0 });
     Object.assign(p.caption, sp, { size: 10, figureSize: 10, titleBold: true });    // "Table 1. Judul" seluruhnya bold, 10 pt
-    Object.assign(p.note, sp, { size: 10 });
+    Object.assign(p.note, sp, { size: 10, labelItalic: false });
     Object.assign(p.quote, sp, { leftCm: 1.27 });
     // tabel: garis atas, garis bawah judul kolom, garis bawah tabel; judul kolom TIDAK bold; isi 10 pt rata kiri-kanan, spasi 1,15
     Object.assign(p.table, { size: 10, headerBold: false, cellAlign: "Justified", headerAlign: "Justified", firstColLeft: false, cellLine: 1.15 });
@@ -266,7 +266,21 @@
   })();
 
   /** Template bawaan (urutan = urutan di menu). */
-  const PRESETS = [DEFAULT_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, COMIT_PROFILE, JE3S_PROFILE];
+  /* Profil bawaan AILLCE — penerbit & tata letak sama dengan AIEDS (naskah copyedit Kong dkk. 2027, Vol. 2 No. 1: 92–111) */
+  const AILLCE_PROFILE = (function () {
+    const p = clone(DEFAULT_PROFILE);
+    p.name = "AILLCE (Artificial Intelligence in Lifelong and Life-Course Education)";
+    p.base = "aillce";
+    p.journal = { name: "Artificial Intelligence in Lifelong and Life-Course Education", abbrev: "AILLCE" };
+    Object.assign(p.table, { shrink: true });          // AILLCE 92–111: tabel "AutoFit to contents", sel tanpa jarak
+    return p;
+  })();
+  // AIEDS 35–49: tabel selebar isinya ("AutoFit to contents"), paragraf sel 3/3 pt. Diatur setelah profil lain di-clone agar tidak ikut.
+  Object.assign(DEFAULT_PROFILE.table, { shrink: true, cellBefore: 3, cellAfter: 3 });
+  DEFAULT_PROFILE.note.labelBold = AILLCE_PROFILE.note.labelBold = false; // "Note." miring, tidak tebal (APA 7)
+  DEFAULT_PROFILE.rev = 2; // rev 2: "Note." di bawah tabel miring, tabel selebar isinya & sel 3/3 pt (salinan profil AIEDS yang tersimpan ikut diperbarui)
+
+  const PRESETS = [DEFAULT_PROFILE, AILLCE_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, COMIT_PROFILE, JE3S_PROFILE];
   const presetFor = (base) => PRESETS.find((x) => x.base === base) || DEFAULT_PROFILE;
 
   /** Gabungkan profil tersimpan dengan default (agar kunci baru tetap ada). */
@@ -284,7 +298,8 @@
   /* ------------------------------------------------------------------ */
   /*  Utilitas teks                                                      */
   /* ------------------------------------------------------------------ */
-  const WS = /[\s  -​  　]+/g;
+  const WS = /[\s\u00a0\u2000-\u200a\u202f\u205f\u3000]+/g; // spasi lebar (bukan spasi nol-lebar)
+  const ZWS = /[\u200b\u200c\u200d\u2060\ufeff]/g; // karakter nol-lebar: dibuang, bukan dijadikan spasi
   const countWords = (t) => (t || "").replace(WS, " ").trim().split(" ").filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
   const plain = (runs) => runs.map((r) => r.text).join("");
   const sameFmt = (a, b) => !!a.b === !!b.b && !!a.i === !!b.i && !!a.sup === !!b.sup && !!a.sub === !!b.sub && (a.link || "") === (b.link || "");
@@ -294,7 +309,7 @@
     const out = [];
     for (const r0 of runs) {
       if (!r0 || r0.text == null) continue;
-      const r = Object.assign({}, r0, { text: String(r0.text).replace(/[\r\n\t\v\f]+/g, " ").replace(WS, " ") });
+      const r = Object.assign({}, r0, { text: String(r0.text).replace(ZWS, "").replace(/[\r\n\t\v\f]+/g, " ").replace(WS, " ") });
       if (!r.text) continue;
       const prev = out[out.length - 1];
       if (prev && sameFmt(prev, r)) prev.text += r.text;
@@ -1584,6 +1599,7 @@
       }
       if (m && profile.note.labelItalic) runs = patchRange(runs, 0, m[0].length, { i: true });
       if (m && profile.note.labelBold) runs = patchRange(runs, 0, m[0].replace(/\s+$/, "").length, { b: true });
+      else if (m && profile.note.labelBold === false) runs = patchRange(runs, 0, m[0].replace(/\s+$/, "").length, { b: false }); // "Note." tebal di naskah -> tidak tebal
       if (profile.note.sigBold && RE_SIGNOTE.test(plain(runs).trim())) runs.forEach((r) => (r.b = true));
     }
     if ((it.type === "quote" || it.type === "quoteAttr") && profile.quote) {

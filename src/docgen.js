@@ -21,7 +21,8 @@
   const META = () => (typeof TplMeta !== "undefined" ? TplMeta : (typeof self !== "undefined" && self.TplMeta) || (typeof require === "function" ? require("./meta.js") : null));
 
   /** Kerangka template yang tersedia (file di src/templates). */
-  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx", comit: "templates/comit.docx" };
+  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx", comit: "templates/comit.docx",
+    aieds: "templates/aieds.docx", aillce: "templates/aillce.docx" };
   /** info redaksi per jurnal (awalan DOI) */
   /**
    * Gaya halaman depan & isi per jurnal:
@@ -34,6 +35,12 @@
     jepsi: { front: "jepsi", doiPrefix: "10.66314/jepsi",
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     // IJOBER: Heading 1 sudah berjarak 24 pt di atasnya, jadi tanpa baris kosong sebelum judul bagian
+    // AIEDS & AILLCE (penerbit sama, 10.66053): kop di header halaman 1 "Vol. 2, No. 1, Bulan Tahun", penulis–instansi berpasangan,
+    // tabel ABSTRACT | ARTICLE HISTORY (dd-mm-yyyy) / KEYWORDS (";" tanpa titik akhir), ✉ penulis korespondensi, To cite APA 7 + DOI
+    aieds: { front: "aieds", doiPrefix: "10.66053/aieds", dateFormat: "DD-MM-YYYY", citeVolumeItalic: true, kwPeriod: false, corrMark: "F02A",
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
+    aillce: { front: "aieds", doiPrefix: "10.66053/aillce", dateFormat: "DD-MM-YYYY", citeVolumeItalic: true, kwPeriod: false, corrMark: "F02A",
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     // COMIT: tata letak seperti JEPSI (tabel ARTICLE INFO | ABSTRACT); kata kunci per baris dipisah ";" tanpa titik di akhir,
     // Article History dalam satu sel (ganti baris), "To cite this article" tanpa DOI (jurnal belum ber-DOI), header "Vol. 1 No. 1 (2026)"
     comit: { front: "jepsi", doiPrefix: "", noDoi: true, kwPeriod: false, dateFormat: "M D, YYYY", citeVolumeItalic: true,
@@ -72,7 +79,7 @@
     history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
     pages: "1–15",
   };
-  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER, comit: DUMMY_JEPSI };
+  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER, comit: DUMMY_JEPSI, aieds: DUMMY_JEPSI, aillce: DUMMY_JEPSI };
   const DUMMY = DUMMY_JEPSI;
 
 
@@ -143,6 +150,9 @@
         const nm = kid(s, "w:name"), ppr = kid(s, "w:pPr"), bo = kid(s, "w:basedOn");
         const ol = ppr && kid(ppr, "w:outlineLvl");
         styles[id] = { name: nm ? nm.attrs["w:val"] : id, outline: ol ? +ol.attrs["w:val"] : null, basedOn: bo ? bo.attrs["w:val"] : null, type: s.attrs["w:type"] };
+        // gaya karakter ("Strong", "Emphasis", …): tebal/miring ikut dibaca agar tidak hilang saat format ulang
+        const rp = s.attrs["w:type"] === "character" && kid(s, "w:rPr");
+        if (rp) { const b = kid(rp, "w:b"), i = kid(rp, "w:i"); if (b) styles[id].b = onOff(b); if (i) styles[id].i = onOff(i); }
       }
     }
     const rels = {};
@@ -210,11 +220,18 @@
     return out;
   }
 
-  function runFmt(rpr) {
+  function runFmt(rpr, src) {
     const f = { b: false, i: false, sup: false, sub: false, caps: false };
     if (!rpr) return f;
     f.b = onOff(kid(rpr, "w:b"));
     f.i = onOff(kid(rpr, "w:i"));
+    const rs = kid(rpr, "w:rStyle");
+    if (rs && src && src.styles) {
+      let st = src.styles[rs.attrs["w:val"]], g = 0, b, i;
+      while (st && g++ < 8) { if (b === undefined && st.b !== undefined) b = st.b; if (i === undefined && st.i !== undefined) i = st.i; st = st.basedOn && src.styles[st.basedOn]; }
+      if (!kid(rpr, "w:b") && b !== undefined) f.b = b;
+      if (!kid(rpr, "w:i") && i !== undefined) f.i = i;
+    }
     f.caps = onOff(kid(rpr, "w:caps"));
     const va = kid(rpr, "w:vertAlign");
     if (va) { f.sup = va.attrs["w:val"] === "superscript"; f.sub = va.attrs["w:val"] === "subscript"; }
@@ -243,7 +260,7 @@
       }
     };
     const runNode = (r, link) => {
-      const f = runFmt(kid(r, "w:rPr"));
+      const f = runFmt(kid(r, "w:rPr"), src);
       for (const c of kids(r)) {
         switch (c.name) {
           case "w:fldChar": {
@@ -376,7 +393,7 @@
     ["concl", /^(conclusions?|concluding remarks|kesimpulan|simpulan|penutup)\b/],
     ["ack", /^(acknowledge?ments?|aknowledgments?|ucapan terima kasih)\b/],
     ["contrib", /^(author(s'?|'s)? contributions?( statement)?|credit authorship|kontribusi penulis)\b/],
-    ["ai", /^(ai disclosure|declaration of (generative )?ai|use of (generative )?ai)\b/],
+    ["ai", /^(ai disclosure|declaration of (generative )?ai|use of (generative )?ai)\b|^generative (artificial intelligence|ai)( (use|usage|statement|disclosure|declaration))?$|^(statement|declaration) on (the )?(use of )?(generative )?(artificial intelligence|ai)\b/],
     ["refs", /^(references?|bibliography|daftar pustaka|referensi|works cited|literature cited)$/],
     ["back", /^(conflicts? of interests?|competing interests?|declaration of competing|declarations?|funding|financial support|data availability|ethics?|ethical (approval|statement|considerations?)|informed consent|abbreviations|supplementary|notes?)\b/],
     ["appendix", /^(appendix|appendices|lampiran)\b/],
@@ -646,10 +663,10 @@
   /** penulis lembaga / undang-undang / perkara: cocokkan nama lengkap (atau singkatan dalam [ ]) dengan awal entri pustaka */
   function corpFind(C, nameStr, year) {
     const ab = /\[([A-Z]{2,12})\]/.exec(nameStr);
-    const key = normName(nameStr.replace(/\[[^\]]*\]/g, "").replace(/\bet al\.?$/, ""));
+    const key = normName(nameStr.replace(/\[[^\]]*\]/g, "").replace(/\bet al\.?$/, "").replace(/^The\s+/i, ""));
     const c = C.refs.filter((r) => {
       if (r.year !== year && !(r.title && (r.text || "").includes(year))) return false;
-      const full = normName(r.auth || r.names[0][0]);
+      const full = normName((r.auth || r.names[0][0]).replace(/^The\s+/i, "")); // "The Research Advisors" = "Research Advisors"
       if (ab && (normName(r.names[0][0]) === normName(ab[1]) || full.startsWith(normName(ab[1])))) return true;
       return key.length >= 6 && full.length >= 6 && (full === key || full.startsWith(key) || key.startsWith(full));
     });
@@ -660,7 +677,7 @@
     s = s.replace(/,\s*(?:pp?\.|para\.)\s*[\d–-]+\s*$/, "").trim();
     const m = /^(?:see\s+(?:also\s+)?|e\.g\.,?\s*|cf\.\s*)?((?:\p{Lu}\.(?:-\p{Lu}\.)?\s)*)(.+?),?\s+(\d{4}[a-z]?|n\.d\.)$/u.exec(s);
     if (!m) return null;
-    let names = m[2].trim().replace(/['’]s$/, ""), hint = "one", second = "";
+    let names = m[2].trim().replace(/['’]s$/, "").replace(/(?<=s)['’]$/, ""), hint = "one", second = "";
     if (/\bet al\.?$/.test(names)) { hint = "etal"; names = names.replace(/\s*et al\.?$/, ""); }
     else if (/\s(?:&|and|dan)\s/.test(names)) {
       const k = names.split(/\s(?:&|and|dan)\s/);
@@ -670,7 +687,7 @@
     // nama keluarga dua kata ("Al Nahyan", "Muñoz Medina"); bila tak cocok, coba tanpa kata pertama ("Similarly Smith")
     let r = findRef(C, names, m[3], m[1].trim(), hint, second);
     if (!r && /\s/.test(names)) r = findRef(C, names.split(/\s+/).slice(1).join(" "), m[3], m[1].trim(), hint, second);
-    if (!r) r = corpFind(C, m[2].trim(), m[3]);
+    if (!r) r = corpFind(C, m[2].trim().replace(/['’]s?$/, ""), m[3]);
     if (!r) { if (!quiet) C.unmatched.push(s); return null; }
     C.cited.add(r.bm);
     return r.bm;
@@ -719,8 +736,12 @@
       // "Similarly, J. X. J. Chen and Zou (2026)": kata pembuka sebelum koma bukan nama penulis -> buang bertahap
       let txt = m[1], start = m.index, an = resolveCite(C, txt + ", " + m[2], true);
       while (!an && /,\s/.test(txt)) { const cut = txt.indexOf(", ") + 2; txt = txt.slice(cut); start += cut; an = resolveCite(C, txt + ", " + m[2], true); }
-      if (an) out.push({ a: start, b: m.index + m[0].length, an });
-      else resolveCite(C, m[1] + ", " + m[2]);
+      // kata pembuka berhuruf besar ("In Zhang et al.’s (2025)", "As Smith (2020)") tidak ikut ditautkan
+      if (an) {
+        const lead = /^(?:In|As|For|While|Whereas|Although|Though|Like|Unlike|Following|According to|Both|Moreover|Similarly|Recently|Thus|However|Also|Yet|But|And|Then|Here|When|Because|Since|With|Without|By|From|On|This|These|Such|Our|Their)\s+/.exec(txt);
+        if (lead && resolveCite(C, txt.slice(lead[0].length) + ", " + m[2], true) === an) start += lead[0].length;
+        out.push({ a: start, b: m.index + m[0].length, an });
+      } else resolveCite(C, m[1] + ", " + m[2]);
     }
     C.refs.forEach((r) => {
       if (!r.title || C.ieeeNative) return;
@@ -1085,7 +1106,7 @@
     // lebar kolom gaya "autofit" Word: minimum = kata terpanjang (kata tidak terpotong), lebar ideal = isi sel terpanjang dalam satu baris;
     // ruang dibagi menurut selisih ideal−minimum, total = lebar area teks
     const W = (ctx && ctx.textWidthTw) || 9026;
-    const chTw = Math.round((T.size || 10) * 11); // perkiraan lebar 1 huruf (twip)
+    const chTw = Math.round((T.size || 10) * (T.shrink ? 9 : 11)); // perkiraan lebar 1 huruf (twip); shrink: rata-rata huruf Cambria/Times sebenarnya (~0,45 em)
     const mins = Array.from({ length: maxW }, () => 600);
     const pref = Array.from({ length: maxW }, () => 600);
     rich.forEach((row) => {
@@ -1110,7 +1131,8 @@
     for (let k = 0; k < maxW; k++) pref[k] = Math.max(pref[k], mins[k]);
     const sumMin = mins.reduce((a, b) => a + b, 0), sumPref = pref.reduce((a, b) => a + b, 0);
     let cols;
-    if (sumPref <= W) cols = pref.map((p) => (p * W) / sumPref);
+    if (sumPref <= W && T.shrink) cols = pref.slice(); // selebar isinya, tidak direntangkan
+    else if (sumPref <= W) cols = pref.map((p) => (p * W) / sumPref);
     else if (sumMin >= W) cols = mins.map((m) => (m * W) / sumMin);
     else { const d = sumPref - sumMin; cols = mins.map((m, k) => m + ((W - sumMin) * (pref[k] - m)) / d); }
     cols = cols.map((c) => Math.round(c));
@@ -1118,7 +1140,9 @@
     const colStart = (row, ci) => row.slice(0, ci).reduce((a, c) => a + (c.span || 1), 0);
     const rowsXml = rich.map((row, r) => `<w:tr>${r < hRows && T.repeatHeader !== false ? "<w:trPr><w:tblHeader/></w:trPr>" : ""}${row.map((c, ci) => cellXml(c, r, ci)).join("")}</w:tr>`).join("");
     const jc = T.align === "Left" ? "left" : "center";
-    return `<w:tbl><w:tblPr><w:tblW w:w="${W}" w:type="dxa"/><w:jc w:val="${jc}"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders><w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rowsXml}</w:tbl>`;
+    // shrink (AIEDS/AILLCE): tata letak autofit (bukan fixed) & lebar tabel "auto" seperti contoh; lebar sel = perkiraan selebar isinya
+    const tblW = T.shrink ? '<w:tblW w:w="0" w:type="auto"/>' : `<w:tblW w:w="${W}" w:type="dxa"/>`;
+    return `<w:tbl><w:tblPr>${tblW}<w:jc w:val="${jc}"/><w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:left w:val="nil"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/><w:right w:val="nil"/><w:insideH w:val="nil"/><w:insideV w:val="nil"/></w:tblBorders>${T.shrink ? "" : '<w:tblLayout w:type="fixed"/>'}<w:tblCellMar><w:left w:w="108" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="04A0" w:firstRow="1" w:lastRow="0" w:firstColumn="1" w:lastColumn="0" w:noHBand="0" w:noVBand="1"/></w:tblPr><w:tblGrid>${grid}</w:tblGrid>${rowsXml}</w:tbl>`;
   }
 
   /** gambar: salin media dari naskah, ganti rId & id docPr */
@@ -1305,7 +1329,7 @@
     if (mi < 0) return s;
     const M = MONTHS_EN[mi][0].toUpperCase() + MONTHS_EN[mi].slice(1), d = +m[2], dd = String(d).padStart(2, "0"), y = m[3];
     return ({ "M D, YYYY": `${M} ${d}, ${y}`, "M, DD YYYY": `${M}, ${dd} ${y}`, "M, D YYYY": `${M}, ${d} ${y}`,
-      "DD.MM.YYYY": `${dd}.${String(mi + 1).padStart(2, "0")}.${y}`, "D M YYYY": `${d} ${M} ${y}` })[fmt] || s;
+      "DD.MM.YYYY": `${dd}.${String(mi + 1).padStart(2, "0")}.${y}`, "DD-MM-YYYY": `${dd}-${String(mi + 1).padStart(2, "0")}-${y}`, "D M YYYY": `${d} ${M} ${y}` })[fmt] || s;
   }
   const dateDMY = (s) => fmtDate(s, "DD.MM.YYYY");
 
@@ -1313,6 +1337,7 @@
     jinfo = jinfo || {};
     if (jinfo.front === "ijober") return fillFrontIjober(doc, m, ctx, jinfo);
     if (jinfo.front === "je3s") return fillFrontJe3s(doc, m, journalName, ctx, jinfo);
+    if (jinfo.front === "aieds") return fillFrontAieds(doc, m, journalName, ctx, jinfo);
     const sameAff = m.affiliations.length;
     doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
     const ar = [];
@@ -1339,6 +1364,70 @@
       { text: `${jinfo.citeVolumeItalic ? "" : `, ${e.volume}`}(${e.number}), ${e.pages}.${e.doi ? " " + e.doi : ""}` },
     ]]);
     return doc;
+  }
+
+  /**
+   * AIEDS / AILLCE (penerbit yang sama): nama penulis (tebal) lalu instansinya di baris berikut, berpasangan untuk tiap penulis;
+   * ✉ (Wingdings, superskrip) di belakang penulis korespondensi; abstrak terstruktur ("Purpose –" tebal) di sel berlatar;
+   * ARTICLE HISTORY "dd-mm-yyyy"; KEYWORDS satu per baris dipisah ";"; "Correspondence Author: ✉ e-mail" bertaut;
+   * "To cite this article" APA 7 dengan DOI bertaut; header berjalan "Penulis │ Judul singkat…." diisi di generate().
+   */
+  function fillFrontAieds(doc, m, journalName, ctx, jinfo) {
+    doc = replaceToken(doc, "TITLE", [[{ text: m.title }]]);
+    // pasangan penulis–instansi: paragraf {{AUTHOR}} & {{AUTHORAFF}} kerangka dipakai sebagai cetakan
+    const grab = (tk) => { const at = doc.indexOf(tk); if (at < 0) return null; const s0 = Math.max(doc.lastIndexOf("<w:p>", at), doc.lastIndexOf("<w:p ", at)); return { s: s0, e: doc.indexOf("</w:p>", at) + 6 }; };
+    const pa = grab("{{AUTHOR}}"), pb = grab("{{AUTHORAFF}}");
+    if (pa && pb && pb.s >= pa.e) {
+      const ta = doc.slice(pa.s, pa.e), tb = doc.slice(pb.s, pb.e), mid = doc.slice(pa.e, pb.s);
+      const nameRpr = (/<w:rPr>([\s\S]*?)<\/w:rPr>/.exec((/<w:r\b[^>]*>(?:(?!<w:r\b)[\s\S])*?\{\{AUTHOR\}\}/.exec(ta) || [""])[0]) || [])[1] || "";
+      const fonts = (/<w:rFonts[^>]*\/>/.exec(nameRpr) || [""])[0], sz = (/<w:sz w:val="\d+"\/>/.exec(nameRpr) || [""])[0];
+      const mark = jinfo.corrMark || "F02A";
+      const symRun = `<w:r><w:rPr>${fonts}<w:b w:val="0"/><w:bCs w:val="0"/>${sz}${sz.replace("w:sz", "w:szCs")}<w:vertAlign w:val="superscript"/></w:rPr><w:sym w:font="Wingdings" w:char="${mark}"/></w:r>`;
+      const out = m.authors.map((a) => {
+        let x = replaceToken(ta, "AUTHOR", [[{ text: a.name }]]);
+        if (a.corresponding) x = x.replace(/<\/w:p>$/, symRun + "</w:p>");
+        const aff = a.aff.map((n) => m.affiliations[n - 1]).filter(Boolean).join("; ");
+        return x + replaceToken(tb, "AUTHORAFF", [[{ text: aff }]]);
+      }).join("");
+      doc = doc.slice(0, pa.s) + out + mid.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (p) => (p.replace(/<[^>]+>/g, "").trim() ? p : "")) + doc.slice(pb.e);
+    }
+    // abstrak terstruktur: label "Purpose –" dll. tebal
+    const LAB = /^\s*((?:Purpose|Aims?|Objectives?|Background|Design\/methodology\/approach|Methodology|Methods?|Design|Approach|Findings|Results|Research limitations(?:\/implications)?|Limitations|Practical implications|Social implications|Implications|Originality(?:\/value)?|Value|Novelty|Conclusions?)\s*[–—:-])\s*/i;
+    doc = replaceToken(doc, "ABSTRACT", m.abstract.map((p) => {
+      const runs = p.map((x) => ({ text: x.text, b: !!x.b, i: !!x.i, sup: x.sup, sub: x.sub }));
+      const t = runs.map((r) => r.text).join("");
+      const lm = LAB.exec(t);
+      if (!lm || runs.some((r) => r.b && r.text.trim())) return runs;
+      const lab = lm[1].replace(/\s*[–—:-]$/, " –");
+      let cut = lm[0].length; const rest = [];
+      runs.forEach((r) => { if (cut >= r.text.length) { cut -= r.text.length; return; } rest.push(Object.assign({}, r, { text: r.text.slice(cut) })); cut = 0; });
+      return [{ text: lab, b: true }, { text: " " }].concat(rest);
+    }));
+    const df = jinfo.dateFormat || "DD-MM-YYYY";
+    doc = replaceToken(doc, "RECEIVED", [[{ text: fmtDate(m.history.received, df) }]]);
+    doc = replaceToken(doc, "REVISED", [[{ text: fmtDate(m.history.revised, df) }]]);
+    doc = replaceToken(doc, "ACCEPTED", [[{ text: fmtDate(m.history.accepted, df) }]]);
+    doc = replaceToken(doc, "KW", m.keywords.map((k, i) => [{ text: capFirst(k) + (i < m.keywords.length - 1 ? ";" : jinfo.kwPeriod === false ? "" : ".") }]));
+    doc = replaceToken(doc, "EMAIL", [[{ text: m.email, href: "mailto:" + m.email }]], ctx);
+    const e = m.editorial;
+    const t = m.citeTitle.replace(/\s+$/, "");
+    const cite = [
+      { text: `${m.citeAuthors} (${e.year}). ${t}${/[.?!]$/.test(t) ? "" : "."} ` },
+      { text: journalName + (jinfo.citeVolumeItalic !== false ? `, ${unpad(e.volume)}` : ""), i: true },
+      { text: `${jinfo.citeVolumeItalic !== false ? "" : `, ${unpad(e.volume)}`}(${unpad(e.number)}), ${e.pages}.${e.doi ? " " : ""}` },
+    ];
+    if (e.doi) cite.push({ text: e.doi, href: e.doi });
+    doc = replaceToken(doc, "CITE", [cite], ctx);
+    return doc;
+  }
+  /** judul singkat header berjalan AIEDS: huruf kalimat, ±45 karakter, diakhiri "…." */
+  function runTitle(m) {
+    const M = META();
+    const t = (M && M.sentenceCase ? M.sentenceCase(m.title) : m.title).replace(/\s+/g, " ").trim();
+    if (t.length <= 50) return t;
+    const w = t.split(" "); let o = "";
+    for (const x of w) { if ((o + " " + x).trim().length > 45) break; o = (o + " " + x).trim(); }
+    return o.replace(/[,:;–-]+$/, "") + "….";
   }
 
   /** penulis untuk header berjalan: "Wicaksono & Leniwati", "Wicaksono et al.", "Wicaksono" */
@@ -1728,6 +1817,11 @@
       // "Vol. {{VOL}} No. {{NO}} ({{YEAR}})" di header: data terbitan
       if (/\{\{(VOL|NO|YEAR)\}\}/.test(h)) {
         h = h.replace(/\{\{VOL\}\}/g, esc(unpad(e.volume))).replace(/\{\{NO\}\}/g, esc(unpad(e.number))).replace(/\{\{YEAR\}\}/g, esc(e.year));
+        out.file(n, h);
+      }
+      if (h.includes("{{RUNAUTH}}") || h.includes("{{RUNTITLE}}")) {
+        h = replaceToken(h, "RUNAUTH", [[{ text: runAuthors(meta) }]]);
+        h = replaceToken(h, "RUNTITLE", [[{ text: runTitle(meta) }]]);
         out.file(n, h);
       }
       if (!h.includes("{{RUNHEAD}}")) continue;

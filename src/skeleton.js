@@ -54,6 +54,8 @@
     const t = pi.text;
     if (!t || t.length > 90) return false;
     if (layout === "ijober") return /^Heading1$/i.test(pi.style) || /^\d+\.\s+[A-Z][A-Z ,&-]+$/.test(t) || /^REFERENCES?$/.test(t);
+    // AIEDS: judul bagian KAPITAL di tengah; tebalnya dari gaya Normal (tidak tertulis di run)
+    if (layout === "aieds") { const L = t.replace(/[^\p{L}]/gu, ""); return L.length >= 4 && L === L.toUpperCase() && pi.jc === "center"; }
     const letters = t.replace(/[^\p{L}]/gu, "");
     const vis = pi.runs.filter((r) => r.text.trim());
     return letters.length >= 4 && letters === letters.toUpperCase() && vis.length > 0 && vis.every((r) => r.b);
@@ -65,12 +67,13 @@
     if (/^[A-Za-z]+\s+\d{1,2},\s*\d{4}$/.test(t)) return "M D, YYYY";
     if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(t)) return "DD.MM.YYYY";
     if (/^\d{1,2}\s+[A-Za-z]+\s+\d{4}$/.test(t)) return "D M YYYY";
+    if (/^\d{1,2}-\d{1,2}-\d{4}$/.test(t)) return "DD-MM-YYYY";
     return "";
   }
 
   async function build(opts) {
     const JSZip = opts.JSZip || (typeof self !== "undefined" && self.JSZip) || (typeof require === "function" ? require("jszip") : null);
-    const layout = ["ijober", "je3s"].includes(opts.layout) ? opts.layout : "jepsi";
+    const layout = ["ijober", "je3s", "aieds"].includes(opts.layout) ? opts.layout : "jepsi";
     const D = DG();
     const zin = opts.sample instanceof JSZip ? opts.sample : await JSZip.loadAsync(opts.sample);
     const docFile = zin.file("word/document.xml");
@@ -149,7 +152,92 @@
     }
     after = after.filter((p) => { if (isNote(p.text)) { replaceNode(p.node, ""); return false; } return true; });
 
-    if (layout === "jepsi") {
+    if (layout === "aieds") {
+      // AIEDS / AILLCE: nama penulis (tebal) & instansinya (baris berikutnya) berpasangan; ✉ (Wingdings) di belakang penulis korespondensi;
+      // tabel ABSTRACT (kiri, berlatar) | OPEN ACCESS, ARTICLE HISTORY, KEYWORDS (kanan); "Correspondence Author: ✉ e-mail"; "To cite this article"
+      const tblIdx = front.findIndex((n) => n.name === "w:tbl");
+      if (tblIdx < 0) throw new Error("Tabel ABSTRACT / ARTICLE HISTORY tidak ditemukan; mungkin tata letaknya bukan seperti AIEDS.");
+      const ppl = front.slice(front.indexOf(titleP.node) + 1, tblIdx).filter((n) => n.name === "w:p").map((n) => pInfo(src, n)).filter((p) => p.text);
+      const nameP = ppl.find((p) => p.runs.some((r) => r.b)) || ppl[0];
+      const affP = ppl[ppl.indexOf(nameP) + 1];
+      if (!nameP || !affP) warnings.push("Pasangan nama penulis & instansi tidak ditemukan.");
+      ppl.forEach((p) => {
+        if (p === nameP) replaceNode(p.node, para(p, [["{{AUTHOR}}", rprOf(p, (r) => r.b)]]));
+        else if (p === affP) replaceNode(p.node, para(p, [["{{AUTHORAFF}}", rprOf(p, () => true)]]));
+        else replaceNode(p.node, "");
+      });
+      const sym = /<w:sym w:font="([^"]+)" w:char="([0-9A-Fa-f]{4})"\/>/.exec(src.slice(front[0].s, front[tblIdx].s));
+      if (sym) info.corrMark = sym[2].toUpperCase();
+      // tabel depan
+      let mode = null, absDone = false, kwDone = false;
+      for (const n of walk(front[tblIdx])) {
+        if (n.name !== "w:p") continue;
+        const p = pInfo(src, n), t = p.text;
+        if (!t) continue;
+        if (/^ABSTRACT$/i.test(t)) { mode = "abs"; continue; }
+        if (/^ARTICLE HISTORY$/i.test(t)) { mode = "hist"; continue; }
+        if (/^KEYWORDS?$/i.test(t)) { mode = "kw"; continue; }
+        if (/open access/i.test(t) && t.length < 20) continue;
+        // satu paragraf per tanggal (AILLCE) atau satu paragraf dengan <w:br/> (AIEDS: "Received: …↵Revised: …↵Accepted: …")
+        const hs = [...t.matchAll(/(Received|Revised|Accepted|Published)\s*:\s*(.*?)(?=(?:Received|Revised|Accepted|Published)\s*:|$)/gis)];
+        if (hs.length && /^(Received|Revised|Accepted|Published)\s*:/i.test(t)) {
+          const parts = [], rp = rprOf(p, () => true);
+          hs.forEach((hm) => {
+            if (!info.dateFormat) info.dateFormat = dateFormatOf(hm[2].trim());
+            const lab = hm[1][0].toUpperCase() + hm[1].slice(1).toLowerCase();
+            if (/^Published/i.test(lab)) return;
+            if (parts.length) parts.push(["\n", rp]);
+            parts.push([lab + ": ", rp], ["{{" + lab.toUpperCase() + "}}", rp]);
+          });
+          replaceNode(n, parts.length ? para(p, parts) : "");
+          continue;
+        }
+        if (mode === "kw") {
+          if (!kwDone) { replaceNode(n, para(p, [["{{KW}}", rprOf(p, () => true)]])); kwDone = true; } else replaceNode(n, "");
+          info.kwPeriod = /\.\s*$/.test(t);
+          continue;
+        }
+        if (mode === "abs" || t.length > 120) {
+          if (!absDone) { replaceNode(n, para(p, [["{{ABSTRACT}}", rprOf(p, (r) => !r.b)]])); absDone = true; } else replaceNode(n, "");
+        }
+      }
+      if (!absDone) warnings.push("Paragraf abstrak di contoh tidak ditemukan.");
+      if (!kwDone) warnings.push("Keywords di contoh tidak ditemukan.");
+      // setelah tabel: korespondensi (paragrafnya juga memuat garis pemisah — gambar dipertahankan) & To cite
+      for (const n of front.slice(tblIdx + 1)) {
+        if (n.name !== "w:p") continue;
+        const p = pInfo(src, n), t = p.text;
+        if (/^Correspond/i.test(t)) {
+          let x = raw(src, n);
+          const em = EMAIL.exec(x);
+          if (em) {
+            // run/tautan e-mail contoh -> satu run {{EMAIL}} (tautan mailto dibuat add-in)
+            const hl = /<w:hyperlink\b[^>]*>(?:(?!<\/w:hyperlink>)[\s\S])*?<\/w:hyperlink>/g;
+            let done = false;
+            x = x.replace(hl, (h) => {
+              if (done || !EMAIL.test(h.replace(/<[^>]+>/g, ""))) return h;
+              done = true;
+              const rp = ((/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(h) || [""])[0]).replace(/<w:rStyle w:val="Hyperlink"\/>/, "");
+              return run("{{EMAIL}}", rp);
+            });
+            if (!done) x = x.replace(/(<w:t(?:\s[^>]*)?>)[^<]*@[^<]*(<\/w:t>)/, "$1{{EMAIL}}$2");
+            replaceNode(n, x);
+          }
+          continue;
+        }
+        if (/^To cite this article/i.test(t)) {
+          const itRaw = p.runs.filter((r) => r.i && !/to cite/i.test(r.text)).map((r) => r.text).join("").trim().replace(/[,.\s]+$/, "");
+          info.citeVolumeItalic = /,\s*(\d+|[Xx]+)\s*\(?$/.test(itRaw);
+          const it = itRaw.replace(/[,\s]+(\d+|[Xx]+)\s*(\(\s*(\d+|[Xx]+)?\s*\)?)?$/, "").replace(/[,\s(]+$/, "");
+          if (it) info.journalName = it;
+          const doi = /doi\.org\/(10\.\d{4,9}\/[A-Za-z]+)/i.exec(t);
+          if (doi) info.doiPrefix = doi[1];
+          info.noDoi = !/doi\.org|\bdoi\b/i.test(t);
+          const lab = rprOf(p, (r) => /to cite/i.test(r.text)), val = noBold(rprOf(p, (r) => !/to cite/i.test(r.text) && !r.i && r.text.trim().length > 1));
+          replaceNode(n, para(p, [["To cite this article", lab], [": ", val], ["{{CITE}}", val]]));
+        }
+      }
+    } else if (layout === "jepsi") {
       // penulis = baris pertama setelah judul; afiliasi = baris sampai "Corresponding …"; tabel ARTICLE INFO/ABSTRACT
       let i = 0, affDone = false;
       if (after[i] && !/correspond|e-?mail/i.test(after[i].text)) { replaceNode(after[i].node, para(after[i], [["{{AUTHORS}}", rprOf(after[i], (r) => !r.sup)]])); i++; }
@@ -319,6 +407,17 @@
         // header/footer yang dirata kanan dengan deretan spasi ("            Nama Jurnal | 7"): spasi dibuang, paragraf rata kanan,
         // supaya nomor halaman dua/tiga digit tidak terlempar ke baris berikutnya
         if (/^word\/(header|footer)\d*\.xml$/.test(n)) data = spaceAligned(data);
+        if (layout === "aieds" && /^word\/header\d*\.xml$/.test(n)) {
+          data = data.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
+            if (/<w:drawing|<w:pict|<w:txbx/.test(pp)) return pp;
+            const tx = pp.replace(/<[^>]+>/g, "");
+            if (!/[│|]/.test(tx)) return pp;
+            const rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(pp) || [])[1] || "";
+            const ppr = (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(pp) || [""])[0];
+            const bar = /│/.test(tx) ? "│" : "|";
+            return `<w:p>${ppr}${run("{{RUNAUTH}}", rp)}<w:r>${rp}<w:tab/><w:t>${bar}</w:t></w:r><w:r>${rp}<w:tab/></w:r>${run("{{RUNTITLE}}", rp)}</w:p>`;
+          });
+        }
         // header berjalan JE3S: "Penulis & Penulis | Nama Jurnal, 2026, 7(4): 179–190" -> {{RUNHEAD}}
         if (layout === "je3s" && /^word\/header\d*\.xml$/.test(n)) {
           data = data.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
@@ -352,6 +451,7 @@
     if (!f) return "";
     const t = (await f.async("string")).replace(/<\/w:p>/g, "\n").replace(/<[^>]+>/g, "");
     if (/^\s*How to Cite\s*:/mi.test(t) && /^\s*Abstract\s*:/mi.test(t)) return "je3s";
+    if (/^\s*ARTICLE HISTORY\s*$/m.test(t) && /Correspond\w* Author\s*:/i.test(t) && !/^\s*ARTICLE INFO\s*$/m.test(t)) return "aieds";
     if (/^\s*ARTICLE INFO\s*$/m.test(t)) return "jepsi";
     if (/^\s*1\.\s*INTRODUCTION\s*$/m.test(t)) return "ijober";
     return "";
@@ -366,7 +466,8 @@
    */
   const KOP_TOP_CM = 1.39, TITLE_TOP_CM = 4.1;
   // "Vol. 1 No. 1 (2026)" — juga template penulis "Vol. X No. X (202X)"
-  const RE_ISSUE = /Vol\.?\s*(?:\d+|X+)\s*,?\s*No\.?\s*(?:\d+|X+)(?:\s*,?\s*\(?\s*(?:\d{4}|\d{2,3}[Xx]{1,2}|[Xx]{4})\s*\)?)?/i;
+  const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December|Januari|Februari|Maret|Mei|Juni|Juli|Agustus|Oktober|Desember";
+  const RE_ISSUE = new RegExp(`Vol\\.?\\s*(?:\\d+|X+)\\s*,?\\s*No\\.?\\s*(?:\\d+|X+)(?:\\s*,?\\s*(?:(?:${MONTHS})\\s+)?\\(?\\s*(?:\\d{4}|\\d{2,3}[Xx]{1,2}|[Xx]{4})\\s*\\)?)?`, "i");
   /** paragraf header berisi "Vol. 1 No. 1 (2026)" (teks boleh terpecah di banyak run) -> penanda, format tanda baca dipertahankan */
   const issueTokens = (xml) => issueScan(xml);
   function spaceAligned(xml) {
@@ -404,7 +505,9 @@
       }
     }
     for (const P of paras.reverse()) {
-      const rs = P.runs.map((r) => { const x = xml.slice(r.s, r.e); return { s: r.s, e: r.e, drawing: /<w:drawing|<w:pict|<mc:AlternateContent|<w:fldChar|<w:instrText/.test(x), rpr: (/^<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(x) || [])[1] || "", text: [...x.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((y) => y[1]).join("") }; }).filter((r) => !r.drawing);
+      let rs = P.runs.map((r) => { const x = xml.slice(r.s, r.e); return { s: r.s, e: r.e, x, drawing: /<w:drawing|<w:pict|<mc:AlternateContent|<w:fldChar|<w:instrText/.test(x), rpr: (/^<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(x) || [])[1] || "", text: [...x.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((y) => y[1]).join("") }; });
+      const keep = rs.filter((r) => r.drawing); // logo dsb. yang terselip di antara run "202" | [gambar] | "7" (AIEDS) tidak boleh ikut terhapus
+      rs = rs.filter((r) => !r.drawing);
       let pos = 0; rs.forEach((r) => { r.a = pos; pos += r.text.length; r.b = pos; });
       const tx = rs.map((r) => r.text).join("");
       const mm = RE_ISSUE.exec(tx);
@@ -413,12 +516,13 @@
       const cov = rs.filter((r) => r.b > a && r.a < b);
       if (!cov.length) continue;
       let k = 0; const tok = ["{{VOL}}", "{{NO}}", "{{YEAR}}"];
-      const mid = mm[0].replace(/(?<=Vol\.?\s*|No\.?\s*|\(\s*|,\s*)(?:\d+[Xx]*|[Xx]+)/gi, () => tok[k++] || "");
+      const mid = mm[0].replace(new RegExp(`(?<=Vol\\.?\\s*|No\\.?\\s*|\\(\\s*|,\\s*|(?:${MONTHS})\\s+)(?:\\d+[Xx]*|[Xx]+)`, "gi"), () => tok[k++] || "");
       const f = cov[0], l = cov[cov.length - 1];
       const rVol = cov.find((r) => /\S/.test(r.text)) || f;
       const pre = f.text.slice(0, a - f.a), post = l.text.slice(b - l.a);
       const rep = (pre ? run(unesc(pre), f.rpr) : "") + run(mid, rVol.rpr) + (post ? run(unesc(post), l.rpr) : "");
-      xml = xml.slice(0, f.s) + rep + xml.slice(l.e);
+      const inside = keep.filter((r) => r.s > f.s && r.e < l.e).map((r) => r.x).join("");
+      xml = xml.slice(0, f.s) + rep + inside + xml.slice(l.e);
     }
     return xml;
   }
@@ -470,13 +574,13 @@
       });
     }
     p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "",
-      kwPeriod: info.kwPeriod !== false, noDoi: !!info.noDoi };
+      kwPeriod: info.kwPeriod !== false, noDoi: !!info.noDoi, corrMark: info.corrMark || "" };
     return p;
   }
 
   /** info tambahan untuk TplDocgen.generate({ journalInfo }) dari profil jurnal tambahan */
   const journalInfoOf = (profile) => (profile && profile.custom ? { doiPrefix: profile.custom.doiPrefix, dateFormat: profile.custom.dateFormat || undefined, citeVolumeItalic: profile.custom.citeVolumeItalic, keywordSep: profile.custom.keywordSep || undefined,
-  kwPeriod: profile.custom.kwPeriod, noDoi: profile.custom.noDoi || undefined } : {});
+  kwPeriod: profile.custom.kwPeriod, noDoi: profile.custom.noDoi || undefined, corrMark: profile.custom.corrMark || undefined } : {});
 
   return { build, makeProfile, journalInfoOf, dateFormatOf, guessLayout };
 });

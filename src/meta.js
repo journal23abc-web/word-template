@@ -429,10 +429,17 @@
       if (/^\s+$/.test(w)) return w;
       const core = w.replace(/^[^\p{L}]+|[^\p{L}]+$/gu, "");
       let out = w;
-      // "Fitness-Related" -> "fitness-related"; akronim per bagian tanda hubung tetap ("COVID-19", "AI-Based")
-      const keep = !core || core.split(/[-‐–]/).some((x) => /\p{Lu}.*\p{Lu}/u.test(x)) || /\d/.test(core) || /^\p{Ll}/u.test(core) === false && (COUNTRY_SET.has(normC(core)) || /^(I|AI|ICT|STEM|COVID|English|Indonesian|Malaysian|Nigerian|Chinese|Korean|Japanese|Islamic|Muslim|Arabic|African|Asian|European|American|Javanese|Bahasa|Microsoft|Google|Python|Excel|Office)$/.test(core) || /^(Indonesia|Nigeria|Pakistan|Malaysia|Africa|Asia|Europe)/.test(core));
-      if (!first && !keep) out = w.toLowerCase();
-      if (first && core) { out = w.replace(/\p{L}/u, (c) => c.toUpperCase()); }
+      // "Fitness-Related" -> "fitness-related"; kata bertanda hubung (-) diproses per bagian: akronim/nama diri tetap ("COVID-19", "AI-Based" -> "AI-based",
+      // "Self-Reported" di awal -> "Self-reported"); gabungan dengan en dash ("Kunming–Montreal") diperlakukan sebagai nama diri seperti sebelumnya
+      const keepPart = (x) => !x || /\p{Lu}.*\p{Lu}/u.test(x) || /\d/.test(x) || /^\p{Ll}/u.test(x) === false && (COUNTRY_SET.has(normC(x)) || /^(I|AI|ICT|STEM|COVID|English|Indonesian|Malaysian|Nigerian|Chinese|Korean|Japanese|Islamic|Muslim|Arabic|African|Asian|European|American|Javanese|Bahasa|Microsoft|Google|Python|Excel|Office)$/.test(x) || /^(Indonesia|Nigeria|Pakistan|Malaysia|Africa|Asia|Europe)/.test(x));
+      if (/[-‐]/.test(core) && !/[–—]/.test(core)) {
+        const f0 = w.search(/\p{L}/u);
+        out = w.replace(/[\p{L}][\p{L}'’]*/gu, (x, k) => (first && k === f0 ? x.replace(/\p{L}/u, (c) => c.toUpperCase()) : keepPart(x) ? x : x.toLowerCase()));
+      } else {
+        const keep = !core || core.split(/[–—]/).some((x) => /\p{Lu}.*\p{Lu}/u.test(x)) || /[–—]/.test(core) && /^\p{Lu}/u.test(core) || keepPart(core);
+        if (!first && !keep) out = w.toLowerCase();
+        if (first && core) out = w.replace(/\p{L}/u, (c) => c.toUpperCase());
+      }
       first = /[:?!.]$/.test(w);
       return out;
     }).join("");

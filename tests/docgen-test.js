@@ -248,6 +248,51 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // AIEDS & AILLCE bawaan (v14.9): naskah copyedit dibuat ulang dari dirinya sendiri
+  const J2 = process.env.J2 || "/home/claude/j2";
+  for (const c of [{ base: "aieds", file: path.join(J2, "b.docx"), refs: 41, links: 61, title: "Relationship Between Self-Reported AI Literacy", authors: ["Sule Muhammad"], corr: 1,
+      ed: { volume: "2", number: "1", year: "2027", pages: "35–49", doi: "https://doi.org/10.66053/aieds.v2i1.76" }, kop: "Vol. 2, No. 1, February 2027", run: "Muhammad│Relationship between self-reported AI….",
+      cite: "Muhammad, S. (2027). Relationship between self-reported AI literacy and democratic citizenship behaviour among public senior secondary school students. Artificial Intelligence in Educational Decision Sciences, 2(1), 35–49. https://doi.org/10.66053/aieds.v2i1.76",
+      dates: "Received: 22-07-2026Revised: 03-10-2026Accepted: 23-10-2026" },
+    { base: "aillce", file: path.join(J2, "a.docx"), refs: 43, links: 99, title: "AI-Supported International Chinese Language Education", authors: ["Weijian Kong", "Ang Wang Deng Zeng", "Hyowon Lee", "Yundong Wu"], corr: 1,
+      ed: { volume: "2", number: "1", year: "2027", pages: "92–111", doi: "https://doi.org/10.66053/aillce.v2i1.99" }, kop: "Vol. 2, No. 1, January 2027", run: "Kong et al.│AI-supported international Chinese language….",
+      cite: "Kong, W., Zeng, A. W. D., Lee, H., & Wu, Y. (2027). AI-supported international Chinese language education: An integrative narrative review and theory-informed synthesis. Artificial Intelligence in Lifelong and Life-Course Education, 2(1), 92–111. https://doi.org/10.66053/aillce.v2i1.99",
+      dates: null }]) {
+    const name = `${c.base.toUpperCase()} (contoh sendiri)`;
+    if (!fs.existsSync(c.file)) { console.log("lewati", name); continue; }
+    try {
+      const S = require("../src/skeleton.js");
+      assert.strictEqual(await S.guessLayout(fs.readFileSync(c.file), JSZip), "aieds", "tebakan tata letak");
+      const r = await G.generate({ source: fs.readFileSync(c.file), skeleton: fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS[c.base])), profile: E.presetFor(c.base), JSZip, base: c.base, editorial: c.ed });
+      const rp = r.report;
+      assert.strictEqual(rp.references, c.refs, "jumlah referensi");
+      assert.strictEqual(rp.citations.links, c.links, "jumlah tautan sitasi");
+      assert.deepStrictEqual(rp.citations.unmatched, [], "sitasi tanpa pasangan");
+      assert.deepStrictEqual(rp.outline.map((o) => o.title), ["INTRODUCTION", "METHOD", "RESULTS AND DISCUSSION", "CONCLUSION", "AUTHOR CONTRIBUTION STATEMENT", "AI DISCLOSURE STATEMENT", "REFERENCES"]);
+      const doc = await r.zip.file("word/document.xml").async("string");
+      assert.ok(!/\{\{[A-Z0-9]+\}\}/.test(doc), "penanda tersisa");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim());
+      assert.ok(paras.some((x) => x.startsWith(c.title)), "judul");
+      c.authors.forEach((a) => assert.ok(paras.includes(a), "penulis " + a));
+      assert.strictEqual((doc.match(/<w:sym w:font="Wingdings" w:char="F02A"\/>/g) || []).length, c.corr + 1, "✉ penulis korespondensi + baris Correspondence");
+      assert.ok(/<w:r><w:rPr>[^]*?<w:b\/>[^]*?<\/w:rPr><w:t[^>]*>Purpose – <\/w:t>/.test(doc) || /<w:b\/>(?:(?!<\/w:r>).)*>Purpose –/.test(doc), "label abstrak tebal");
+      if (c.dates) assert.ok(paras.includes(c.dates), "tanggal dd-mm-yyyy (satu paragraf dengan pemisah baris)");
+      assert.ok(paras.some((x) => /^Received: \d\d-\d\d-\d{4}/.test(x)), "format tanggal dd-mm-yyyy");
+      assert.ok(!paras.some((x) => /;$/.test(x) && /^Technology Education|^International Chinese/.test(x)), "keyword terakhir tanpa titik koma");
+      assert.ok(paras.some((x) => /Correspondence Author: \S+@\S+/.test(x)), "baris Correspondence");
+      assert.ok(paras.includes("To cite this article: " + c.cite), "To cite: " + paras.find((x) => x.startsWith("To cite")));
+      const rels = await r.zip.file("word/_rels/document.xml.rels").async("string");
+      assert.ok(rels.includes(`Target="${c.ed.doi}"`) && /Target="mailto:/.test(rels), "tautan DOI & mailto");
+      const hx = async (h) => (await r.zip.file(`word/${h}.xml`).async("string")).replace(/<[^>]+>/g, "").replace(/&amp;/g, "&");
+      assert.ok((await hx("header3")).includes(c.kop), "kop Vol./No./bulan tahun");
+      assert.ok((await hx("header1")).includes(c.run) && (await hx("header2")).includes(c.run), "header berjalan penulis│judul: " + (await hx("header1")));
+      assert.ok(/<w:drawing>[^]*?r:embed/.test(await r.zip.file("word/header3.xml").async("string")), "logo kop tetap ada");
+      assert.ok(/<w:tblW w:w="0" w:type="auto"\/>/.test(doc.split("INTRODUCTION")[1] || ""), "tabel isi selebar isinya (autofit)");
+      const bms = [...doc.matchAll(/w:bookmarkStart [^>]*w:name="([^"]+)"/g)].map((m) => m[1]);
+      [...doc.matchAll(/w:anchor="([^"]+)"/g)].forEach((m) => assert.ok(bms.includes(m[1]), "tautan tanpa bookmark: " + m[1]));
+      console.log(`✓ ${name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
+    } catch (e) { fail++; console.log(`✗ ${name}: ${e.message}`); }
+  }
   try {
     const f = path.join(dir, "m.docx");
     const r = await G.generate({ source: fs.readFileSync(f), skeleton: sk, profile: E.presetFor("jepsi"), JSZip, base: "jepsi", meta: {}, manualSections: { ai: "We used no AI tools." } });
