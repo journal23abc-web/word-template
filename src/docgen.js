@@ -327,9 +327,12 @@
     }).map((r) => Object.assign({}, r, { text: r.text.replace(/\t/g, " ") }));
     if (label) finalRuns.unshift({ text: label + " ", b: false, i: false, sup: false, sub: false, link: "" });
     let tag = "p";
-    if (/^title$/i.test(sinfo.name)) tag = "title";
+    if (/^title\s*\d?$/i.test(sinfo.name)) tag = "title";
     else if (outline != null && outline <= 5) tag = "h" + (outline + 1);
-    else { const hm = /^heading\s*(\d)$/i.exec(sinfo.name); if (hm) tag = "h" + hm[1]; }
+    // "Heading 1" — juga salinan gaya hasil konversi/tempel antardokumen ("Heading 11", "Heading 21" = Heading 1/2 + akhiran 1)
+    else { const hm = /^heading\s*([1-9])\d?$/i.exec(sinfo.name); if (hm) tag = "h" + hm[1]; }
+    // paragraf panjang yang keliru diberi gaya judul (mis. isi abstrak bergaya Heading) tetap paragraf biasa
+    if (/^h\d$/.test(tag) && text.trim().split(/\s+/).length > 40) tag = "p";
     // html: true -> tiap paragraf dianggap utuh (referensi tidak disambung dengan paragraf berikutnya)
     return { kind: "p", tag, runs: finalRuns, style: sinfo.name, html: true, drawings: drawings.length ? drawings : null };
   }
@@ -479,6 +482,18 @@
             res.extras.push(extra); cur = "__extra"; res.log.push(`${hk.core} → bagian tambahan`);
             continue;
           }
+        }
+        if (top && !hk.key && cur === "concl" && (res.parts.concl || []).some((x) => x.kind === "p" && !isHeadingLike(x) && blockText(x).length > 80) && !/^\d+(\.\d+)*\.?\s/.test(t)) {
+          // judul setelah isi KESIMPULAN tanpa nomor ("Availability of Data and Materials", "Complying with Ethics …")
+          // = pernyataan penutup -> bagian tambahan sebelum REFERENCES, bukan sub-heading kesimpulan
+          extra = { title: hk.core.toUpperCase(), blocks: [], lvl: level(b), closing: true };
+          res.extras.push(extra); cur = "__extra"; res.log.push(`${hk.core} → bagian tambahan`);
+          continue;
+        }
+        if (top && !hk.key && cur === "__extra" && extra && extra.closing && level(b) === extra.lvl && !/^\d+(\.\d+)*\.?\s/.test(t)) {
+          extra = { title: hk.core.toUpperCase(), blocks: [], lvl: level(b), closing: true };
+          res.extras.push(extra); res.log.push(`${hk.core} → bagian tambahan`);
+          continue;
         }
         if (top && !hk.key && cur && !cur.startsWith("__")) {
           // judul tingkat atas lain: setelah METHOD -> masuk RESULTS AND DISCUSSION; selain itu sub-heading di bagian aktif
@@ -665,9 +680,21 @@
   function citeSpans(text, C) {
     const out = [];
     const taken = (a) => out.some((x) => a >= x.a && a < x.b);
+    if (C.ieeeNative) {
+      // naskah IEEE bernomor: "[3]", "[2], [5]", "[2]–[4]", "[2, 5]", "[2–4]", "[3, p. 5]" -> bertaut ke entri bernomor
+      const reN = /\[(\d+(?:\s*[,–-]\s*\d+)*)(?:,\s*(?:pp?\.|ch\.|sec\.|Fig\.|Table|eq\.)[^\]]*)?\]/g;
+      let n;
+      while ((n = reN.exec(text))) {
+        const nums = [];
+        n[1].replace(/(\d+)\s*[–-]\s*(\d+)|(\d+)/g, (x, a, b, c) => { if (c) nums.push(+c); else for (let k = +a; k <= +b && k - a < 200; k++) nums.push(k); return x; });
+        if (!nums.length || !nums.every((k) => C.byNum[k])) continue; // "[5.57, 9.13]", "[0, 1]" bukan sitasi
+        nums.forEach((k) => C.cited.add(C.byNum[k]));
+        out.push({ a: n.index, b: n.index + n[0].length, an: C.byNum[nums[0]] });
+      }
+    }
     const reP = /\(([^()]*?(?:\d{4}[a-z]?|n\.d\.)(?:,\s*(?:pp?\.|para\.)\s*[\d–-]+)?)\)/g;
     let m;
-    while ((m = reP.exec(text))) {
+    while (!C.ieeeNative && (m = reP.exec(text))) {
       const inner = m[1], s0 = m.index + 1;
       const parts = [];
       let pos = 0;
@@ -687,7 +714,7 @@
       });
     }
     NARR.lastIndex = 0;
-    while ((m = NARR.exec(text))) {
+    while (!C.ieeeNative && (m = NARR.exec(text))) {
       if (taken(m.index)) continue;
       // "Similarly, J. X. J. Chen and Zou (2026)": kata pembuka sebelum koma bukan nama penulis -> buang bertahap
       let txt = m[1], start = m.index, an = resolveCite(C, txt + ", " + m[2], true);
@@ -696,7 +723,7 @@
       else resolveCite(C, m[1] + ", " + m[2]);
     }
     C.refs.forEach((r) => {
-      if (!r.title) return;
+      if (!r.title || C.ieeeNative) return;
       let i = text.indexOf(r.title);
       while (i >= 0) { if (!taken(i)) { out.push({ a: i, b: i + r.title.length, an: r.bm }); C.cited.add(r.bm); } i = text.indexOf(r.title, i + 1); }
     });
@@ -952,7 +979,24 @@
     const refItems = [];
     planned.forEach((p) => (p.items || []).forEach((it) => { if (it.type === "ref") refItems.push(it); }));
     const numbered = refItems.filter((it) => /^\s*(\[\d+\]|\d+\.(?!\d))/.test(E.plain(it.runs || []))).length;
-    if (!refItems.length || numbered > refItems.length / 2) return { converted: false, native: numbered > 0 };
+    if (!refItems.length) return { converted: false, native: false };
+    if (numbered > refItems.length / 2) {
+      // sudah IEEE: nomor dipertahankan, bookmark "Ref<n>" per entri, [n] di teks ditautkan
+      const refs = [], byNum = {};
+      refItems.forEach((it) => {
+        const t = E.plain(it.runs || []);
+        const m = /^\s*\[(\d+)\]|^\s*(\d+)\.(?!\d)/.exec(t);
+        if (!m) { it.bookmark = undefined; return; }
+        const n = +(m[1] || m[2]), bm = "Ref" + n;
+        if (byNum[n]) return;
+        byNum[n] = bm; it.bookmark = bm;
+        const who = t.slice(m[0].length).replace(/^\s+/, "").split(/,|“|"/)[0].trim().slice(0, 40);
+        const yr = (t.match(/\b(1[89]\d{2}|20\d{2})\b/g) || []).pop() || "";
+        refs.push({ bm, it, names: [[`[${n}] ${who}`, ""]], year: yr, n });
+      });
+      C.refs = refs; C.byNum = byNum; C.ieeeNative = true; C.cited = new Set(); C.unmatched = [];
+      return { converted: false, native: true, check: [] };
+    }
     C.ieee = true; C.num = {};
     const order = [];
     planned.forEach((p) => (p.items || []).forEach((it) => {
@@ -1406,12 +1450,69 @@
    * Periksa naskah sebelum dibuat: data halaman depan + bagian template yang ada/tidak ada.
    * opts: { source, profile, JSZip } → { meta, sections:[{key,title,found,blocks}], extras, log, analysis }
    */
+  /**
+   * Naskah yang menaruh semua tabel/gambar di akhir (setelah kesimpulan): tiap tabel/gambar (beserta caption & catatan/sumbernya)
+   * dipindah ke sesudah paragraf yang pertama kali menyebut "Table n" / "Figure n". Yang tidak disebut tetap di tempatnya.
+   */
+  function relocateFloats(map, profile) {
+    const order = profile.sections.map((x) => x.key).filter((k) => map.parts[k] && map.parts[k].length && k !== "refs");
+    const lastKey = order.filter((k) => !["ack", "back", "contrib", "ai"].includes(k)).pop();
+    if (!lastKey) return 0;
+    const cap = (b) => { const m = b.kind === "p" && /^(Table|Figure|Fig\.)\s*(\d+)\s*[.:|–-]/i.exec(blockText(b)); return m ? (/^t/i.test(m[1]) ? "Table " : "Figure ") + m[2] : null; };
+    const isNoteB = (b) => b.kind === "p" && /^(Source|Sources|Note|Notes|Sumber|Keterangan)\b\s*[.:]/i.test(blockText(b));
+    const isEmpty = (b) => b.kind === "p" && !blockText(b);
+    const part = map.parts[lastKey];
+    // kumpulan float di ekor bagian terakhir
+    let i = part.length;
+    while (i > 0) { const b = part[i - 1]; if (b.kind === "table" || b.kind === "figure" || cap(b) || isNoteB(b) || isEmpty(b)) i--; else break; }
+    const tail = part.slice(i);
+    if (!tail.some((b) => b.kind === "table" || b.kind === "figure")) return 0;
+    // bagi menjadi unit: [caption] tabel/gambar [catatan…]
+    const units = [];
+    let u = null;
+    tail.forEach((b) => {
+      if (isEmpty(b)) return;
+      if (cap(b) && (!u || u.obj)) { u = { label: cap(b), blocks: [b], obj: false }; units.push(u); return; }
+      if (b.kind === "table" || b.kind === "figure") { if (!u || u.obj) { u = { label: null, blocks: [], obj: false }; units.push(u); } u.blocks.push(b); u.obj = true; return; }
+      if (u) u.blocks.push(b);
+    });
+    let moved = 0;
+    const keep = [];
+    const after = new Map(); // blok paragraf -> unit yang disisipkan sesudahnya
+    units.forEach((un) => {
+      if (!un.label || !un.obj) { keep.push(...un.blocks); return; }
+      const re = new RegExp(`\\b${un.label.replace(" ", "s?\\.?\\s*")}\\b(?!\\.\\d)`, "i");
+      let host = null;
+      for (const k of order) {
+        for (const b of map.parts[k]) {
+          if (k === lastKey && part.indexOf(b) >= i) break;
+          if (b.kind === "p" && !cap(b) && !isHeadingLike(b) && re.test(blockText(b))) { host = b; break; }
+        }
+        if (host) break;
+      }
+      if (!host) { keep.push(...un.blocks); return; }
+      if (!after.has(host)) after.set(host, []);
+      after.get(host).push(un);
+      moved++;
+    });
+    if (!moved) return 0;
+    map.parts[lastKey] = part.slice(0, i).concat(keep);
+    for (const k of order) {
+      const out = [];
+      map.parts[k].forEach((b) => { out.push(b); (after.get(b) || []).forEach((un) => out.push(...un.blocks)); });
+      map.parts[k] = out;
+    }
+    map.log.push(`${moved} tabel/gambar dari akhir naskah dipindah ke sesudah paragraf yang pertama menyebutnya`);
+    return moved;
+  }
+
   async function analyze(opts) {
     const JSZip = opts.JSZip || (typeof self !== "undefined" && self.JSZip) || (typeof require === "function" ? require("jszip") : null);
     const srcZip = opts.source instanceof JSZip ? opts.source : await JSZip.loadAsync(opts.source);
     const src = await readSource(srcZip);
     const blocks = extractBlocks(src);
     const map = mapSections(blocks, opts.profile);
+    map.moved = relocateFloats(map, opts.profile);
     const meta = META().extractMeta(map);
     const sections = opts.profile.sections.filter((s) => s.kind !== "abstract").map((s) => {
       const b = map.parts[s.key] || [];
@@ -1551,6 +1652,7 @@
     // tahap 1: tiap bagian -> item (belum XML), supaya daftar pustaka, tabel & gambar sudah dikenal sebelum tautan dibuat
     const planned = [];
     const plan = (sec, title, blocksOf) => {
+      if ((!blocksOf || !blocksOf.length) && sec && sec.optional) return; // "AKNOWLEDGMENT (IF ANY)": tidak ditulis bila naskah tidak punya
       if (!blocksOf || !blocksOf.length) { planned.push({ sec, title, items: null }); return; }
       // anak judul bagian ("Methods: Analytical Approach …") tidak dipakai bila bagian langsung dibuka sub-heading lain
       if (blocksOf[0] && blocksOf[0].subtitle && blocksOf[1] && blocksOf[1].kind === "p" && /^h[1-6]$/.test(blocksOf[1].tag)) blocksOf = blocksOf.slice(1);

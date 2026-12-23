@@ -44,6 +44,8 @@
   }
   const run = (text, rpr) => (text === "\n" ? `<w:r>${rpr || ""}<w:br/></w:r>` : `<w:r>${rpr || ""}<w:t xml:space="preserve">${esc(text)}</w:t></w:r>`);
   const para = (pi, parts) => `<w:p>${pi.pPr}${parts.map(([t, rpr]) => run(t, rpr)).join("")}</w:p>`;
+  /** catatan petunjuk di template penulis: "(Cambria 9)", "(CAMBRIA 14, Capitalize Each Word, BOLD, CENTER)", "(Justify, Cambria 11)" */
+  const isNote = (t) => /^\(.*\)\.?$/.test(t.trim()) && /\b(cambria|times|arial|calibri|garamond|book antiqua|font|pt|bold|italic|cent(er|re)|justif\w*|capitali[sz]e|min\.|max\.|words?|alphabetic|keywords?|size|spasi|spacing)\b/i.test(t);
   const rprOf = (pi, pred) => { const r = pi.runs.find((x) => x.text.trim() && pred(x)); return r ? r.rpr : (pi.runs[0] ? pi.runs[0].rpr : ""); };
   const noBold = (rpr) => rpr.replace(/<w:bCs?(?: w:val="[^"]*")?\/>/g, "");
   const withItalic = (rpr) => (/<w:i\/>/.test(rpr) ? rpr : rpr.replace(/(<w:rPr>(?:<w:rStyle[^>]*\/>)?(?:<w:rFonts[^>]*\/>)?(?:<w:bCs?(?: w:val="[^"]*")?\/>)*)/, "$1<w:i/>").replace(/^$/, "<w:rPr><w:i/></w:rPr>"));
@@ -84,13 +86,17 @@
     const startIdx = top.findIndex((n) => n.name === "w:p" && /^(\d+\.\s*)?INTRODUCTION$/i.test(pInfo(src, n).text));
     if (startIdx < 0) throw new Error("Judul INTRODUCTION tidak ditemukan di file contoh. Pastikan file ini naskah copyedit jurnal tersebut.");
     const sectPr = top[top.length - 1] && top[top.length - 1].name === "w:sectPr" ? top[top.length - 1] : null;
-    const sections = [];
+    const sections = [], replaceNodeLater = [];
     top.slice(startIdx).forEach((n) => {
       if (n.name !== "w:p") return;
       const pi = pInfo(src, n);
       if (!isSectionTitle(pi, layout)) return;
-      const hk = D.headingKey(pi.text);
-      sections.push({ title: pi.text, key: hk.key });
+      // "AKNOWLEDGMENT (IF ANY)" -> judul "AKNOWLEDGMENT", bagian opsional (tidak diberi isi contoh bila naskah tidak punya)
+      const optional = /\((if any|if applicable|optional|jika ada|bila ada|opsional)\)/i.test(pi.text);
+      const title = pi.text.replace(/\s*\([^)]*\)\s*$/, "").trim() || pi.text;
+      const hk = D.headingKey(title);
+      sections.push(Object.assign({ title, key: hk.key }, optional ? { optional: true } : {}));
+      if (title !== pi.text) replaceNodeLater.push({ n, pi, title });
     });
 
     // ---------- 2) halaman depan → penanda ----------
@@ -134,7 +140,14 @@
       if (!titleP) throw new Error("Judul artikel di halaman depan contoh tidak ditemukan.");
       replaceNode(titleP.node, para(titleP, [["{{TITLE}}", rprOf(titleP, () => true)]]));
     }
-    const after = fps.slice(fps.indexOf(titleP) + 1).filter((p) => p.text);
+    // template penulis: judul contoh bisa berlanjut ke paragraf berikutnya ("Written in English") dan diikuti catatan petunjuk
+    // "(CAMBRIA 14, …)" — paragraf itu dibuang, bukan dikira baris penulis
+    let after = fps.slice(fps.indexOf(titleP) + 1).filter((p) => p.text);
+    const tSize = (p) => (/<w:sz w:val="(\d+)"/.exec(rprOf(p, () => true)) || [])[1];
+    while (after.length && (isNote(after[0].text) || (layout !== "je3s" && !after[0].runs.some((r) => r.sup) && !/,/.test(after[0].text) && after[0].runs.filter((r) => r.text.trim()).every((r) => r.b) && tSize(after[0]) === tSize(titleP)))) {
+      replaceNode(after[0].node, ""); after = after.slice(1);
+    }
+    after = after.filter((p) => { if (isNote(p.text)) { replaceNode(p.node, ""); return false; } return true; });
 
     if (layout === "jepsi") {
       // penulis = baris pertama setelah judul; afiliasi = baris sampai "Corresponding …"; tabel ARTICLE INFO/ABSTRACT
@@ -158,18 +171,19 @@
         if (n.name !== "w:p") continue;
         const p = pInfo(src, n), t = p.text;
         if (!t) continue;
+        if (isNote(t)) { replaceNode(n, ""); continue; }
         if (/^Keywords?\b/i.test(t)) { inKw = true; inHist = false; const rest = t.replace(/^Keywords?\s*:?\s*/i, ""); if (rest) { info.kwPeriod = /\.\s*$/.test(rest); replaceNode(n, para(p, [[t.slice(0, t.length - rest.length), rprOf(p, (r) => r.b)], ["{{KW}}", rprOf(p, (r) => !r.b)]])); kwDone = true; } continue; }
         if (/^Article History/i.test(t)) { inHist = true; inKw = false; continue; }
         if (/^(ARTICLE INFO|ABSTRACT)$/i.test(t) || /open access/i.test(t)) { inKw = inHist = false; continue; }
         if (/^To cite this article/i.test(t)) {
           // nama jurnal = bagian miring; DOI = awalan doi
           const itRaw = p.runs.filter((r) => r.i && !/to cite/i.test(r.text)).map((r) => r.text).join("").trim().replace(/[,.\s]+$/, "");
-          info.citeVolumeItalic = /,\s*\d+$/.test(itRaw); // "Journal Name, 1" miring → volume ikut miring (APA 7)
-          const it = itRaw.replace(/[,\s]+\d+(\s*\(\d+\))?$/, "");
+          info.citeVolumeItalic = /,\s*(\d+|[Xx]+)\s*\(?$/.test(itRaw); // "Journal Name, 1" miring → volume ikut miring (APA 7)
+          const it = itRaw.replace(/[,\s]+(\d+|[Xx]+)\s*(\(\s*(\d+|[Xx]+)?\s*\)?)?$/, "").replace(/[,\s(]+$/, "");
           if (it) info.journalName = it;
           const doi = /doi\.org\/(10\.\d{4,9}\/[A-Za-z]+)/i.exec(t);
           if (doi) info.doiPrefix = doi[1];
-          info.noDoi = !/doi\.org|\bdoi:/i.test(t); // jurnal belum ber-DOI (mis. COMIT): DOI tidak ditulis di "To cite"
+          info.noDoi = !/doi\.org|\bdoi\b/i.test(t); // jurnal belum ber-DOI (mis. COMIT): DOI tidak ditulis di "To cite"
           const iss = /,\s*(\d+)\((\d+)\)/.exec(t);
           if (iss) info.issue = `Vol. ${iss[1]} No. ${iss[2]}`;
           const lab = rprOf(p, (r) => r.b), val = noBold(rprOf(p, (r) => !r.b && !r.i));
@@ -302,6 +316,9 @@
         if (n === "word/fontTable.xml") data = data.replace(/<w:embed(?:Regular|Bold|Italic|BoldItalic)\b[^>]*\/>/g, "");
         // header "… Vol. 1 No. 1 (2026)" -> Vol. {{VOL}} No. {{NO}} ({{YEAR}}): ikut data terbitan yang diisi di panel
         if (layout !== "je3s" && /^word\/header\d*\.xml$/.test(n)) data = issueTokens(data);
+        // header/footer yang dirata kanan dengan deretan spasi ("            Nama Jurnal | 7"): spasi dibuang, paragraf rata kanan,
+        // supaya nomor halaman dua/tiga digit tidak terlempar ke baris berikutnya
+        if (/^word\/(header|footer)\d*\.xml$/.test(n)) data = spaceAligned(data);
         // header berjalan JE3S: "Penulis & Penulis | Nama Jurnal, 2026, 7(4): 179–190" -> {{RUNHEAD}}
         if (layout === "je3s" && /^word\/header\d*\.xml$/.test(n)) {
           data = data.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
@@ -348,25 +365,62 @@
    * kertas dan judul langsung di bawahnya.
    */
   const KOP_TOP_CM = 1.39, TITLE_TOP_CM = 4.1;
-  const RE_ISSUE = /Vol\.?\s*\d+\s*,?\s*No\.?\s*\d+(?:\s*,?\s*\(?\s*\d{4}\s*\)?)?/i;
+  // "Vol. 1 No. 1 (2026)" — juga template penulis "Vol. X No. X (202X)"
+  const RE_ISSUE = /Vol\.?\s*(?:\d+|X+)\s*,?\s*No\.?\s*(?:\d+|X+)(?:\s*,?\s*\(?\s*(?:\d{4}|\d{2,3}[Xx]{1,2}|[Xx]{4})\s*\)?)?/i;
   /** paragraf header berisi "Vol. 1 No. 1 (2026)" (teks boleh terpecah di banyak run) -> penanda, format tanda baca dipertahankan */
-  function issueTokens(xml) {
+  const issueTokens = (xml) => issueScan(xml);
+  function spaceAligned(xml) {
     return xml.replace(/<w:p\b[^>]*>(?:(?!<\/w:p>)[\s\S])*?<\/w:p>/g, (pp) => {
-      if (/<w:drawing|<w:pict|<w:txbx|<w:fldChar|<w:instrText/.test(pp)) return pp;
-      const runs = [...pp.matchAll(/<w:r\b[^>]*>([\s\S]*?)<\/w:r>/g)].map((m) => ({ rpr: (/<w:rPr>[\s\S]*?<\/w:rPr>/.exec(m[1]) || [""])[0], text: [...m[1].matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((x) => x[1]).join(""), tab: /<w:tab\/>/.test(m[1]) }));
-      const tx = runs.map((r) => r.text).join("");
-      const m = RE_ISSUE.exec(tx);
-      if (!m) return pp;
-      let k = 0; const tok = ["{{VOL}}", "{{NO}}", "{{YEAR}}"];
-      const mid = m[0].replace(/\d+/g, () => tok[k++] || "");
-      // rPr: awalan = run pertama yang berisi teks, bagian Vol = run yang memuat "Vol", akhiran = run terakhir
-      let pos = 0, rVol = runs.find((r) => /\S/.test(r.text)) || runs[0] || { rpr: "" };
-      for (const r of runs) { if (pos + r.text.length > m.index) { rVol = r; break; } pos += r.text.length; }
-      const first = runs.find((r) => /\S/.test(r.text)) || rVol, last = [...runs].reverse().find((r) => /\S/.test(r.text)) || rVol;
-      const ppr = (/<w:pPr>[\s\S]*?<\/w:pPr>/.exec(pp) || [""])[0], open = /^<w:p\b[^>]*>/.exec(pp)[0];
-      const pre = tx.slice(0, m.index), post = tx.slice(m.index + m[0].length);
-      return `${open}${ppr}${pre ? run(unesc(pre), first.rpr) : ""}${run(mid, rVol.rpr)}${post ? run(unesc(post), last.rpr) : ""}</w:p>`;
+      if (/<w:txbx|<w:drawing|<w:pict/.test(pp)) return pp;
+      const txt = [...pp.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((m) => m[1]).join("");
+      if (!/^[ \u00a0]{8,}\S/.test(txt)) return pp;
+      // buang spasi di depan (lintas run)
+      let left = true;
+      let out = pp.replace(/(<w:t(?:\s[^>]*)?>)([^<]*)(<\/w:t>)/g, (m, o, t, c) => { if (!left) return m; const t2 = t.replace(/^[ \u00a0]+/, ""); if (t2) left = false; return o + t2 + c; });
+      if (/<w:jc\b/.test(out)) out = out.replace(/<w:jc w:val="[^"]*"\/>/, '<w:jc w:val="right"/>');
+      else if (/<w:pPr>/.test(out)) out = out.replace(/<w:pPr>([\s\S]*?)(<w:rPr>|<\/w:pPr>)/, (m, x, e) => `<w:pPr>${x}<w:jc w:val="right"/>${e}`);
+      else out = out.replace(/^(<w:p\b[^>]*>)/, '$1<w:pPr><w:jc w:val="right"/></w:pPr>');
+      return out;
     });
+  }
+  /** pindai paragraf tingkat atas (tanpa terpotong oleh paragraf di dalam kotak teks) dan ganti "Vol. 1 No. 1 (2026)" dengan penanda */
+  function issueScan(xml) {
+    const re = /<(\/?)(w:p|w:r|w:txbxContent)\b[^>]*?(\/?)>/g;
+    let m, txbx = 0, pStart = -1, rStart = -1, rDepth = 0;
+    const paras = [];
+    let runs = [];
+    while ((m = re.exec(xml))) {
+      const close = m[1] === "/", self = m[3] === "/", tag = m[2];
+      if (tag === "w:txbxContent") { txbx += close ? -1 : self ? 0 : 1; continue; }
+      if (txbx > 0) continue;
+      if (tag === "w:p") {
+        if (!close && !self) { pStart = m.index; runs = []; }
+        else if (close && pStart >= 0) { paras.push({ s: pStart, e: m.index + m[0].length, runs }); pStart = -1; }
+        continue;
+      }
+      if (tag === "w:r" && pStart >= 0) {
+        if (!close && !self) { if (rDepth === 0) rStart = m.index; rDepth++; }
+        else if (close) { rDepth--; if (rDepth === 0 && rStart >= 0) { runs.push({ s: rStart, e: m.index + m[0].length }); rStart = -1; } }
+      }
+    }
+    for (const P of paras.reverse()) {
+      const rs = P.runs.map((r) => { const x = xml.slice(r.s, r.e); return { s: r.s, e: r.e, drawing: /<w:drawing|<w:pict|<mc:AlternateContent|<w:fldChar|<w:instrText/.test(x), rpr: (/^<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(x) || [])[1] || "", text: [...x.matchAll(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g)].map((y) => y[1]).join("") }; }).filter((r) => !r.drawing);
+      let pos = 0; rs.forEach((r) => { r.a = pos; pos += r.text.length; r.b = pos; });
+      const tx = rs.map((r) => r.text).join("");
+      const mm = RE_ISSUE.exec(tx);
+      if (!mm) continue;
+      const a = mm.index, b = a + mm[0].length;
+      const cov = rs.filter((r) => r.b > a && r.a < b);
+      if (!cov.length) continue;
+      let k = 0; const tok = ["{{VOL}}", "{{NO}}", "{{YEAR}}"];
+      const mid = mm[0].replace(/(?<=Vol\.?\s*|No\.?\s*|\(\s*|,\s*)(?:\d+[Xx]*|[Xx]+)/gi, () => tok[k++] || "");
+      const f = cov[0], l = cov[cov.length - 1];
+      const rVol = cov.find((r) => /\S/.test(r.text)) || f;
+      const pre = f.text.slice(0, a - f.a), post = l.text.slice(b - l.a);
+      const rep = (pre ? run(unesc(pre), f.rpr) : "") + run(mid, rVol.rpr) + (post ? run(unesc(post), l.rpr) : "");
+      xml = xml.slice(0, f.s) + rep + xml.slice(l.e);
+    }
+    return xml;
   }
   const unesc = (s) => s.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, "&");
   function je3sKop(src) {
@@ -412,7 +466,7 @@
     if (found.length >= 3) {
       p.sections = p.sections.filter((s) => s.kind === "abstract" || found.some((f) => f.key === s.key)).map((s) => {
         const f = found.find((x) => x.key === s.key);
-        return f ? Object.assign({}, s, { title: f.title }) : s;
+        return f ? Object.assign({}, s, { title: f.title }, f.optional ? { optional: true } : {}) : s;
       });
     }
     p.custom = { id: info.id, layout: info.layout, doiPrefix: info.doiPrefix, dateFormat: info.dateFormat || "", citeVolumeItalic: !!info.citeVolumeItalic, keywordSep: info.keywordSep || "",

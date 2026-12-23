@@ -150,6 +150,61 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // template penulis (bukan naskah copyedit) "seperti JEPSI": JIMNS + naskah Paper 81 (tabel dikumpulkan di akhir naskah)
+  const JT = process.env.JIMNS || "/home/claude/jm/t.docx", JP = process.env.P81 || "/home/claude/jm/p.docx";
+  if (fs.existsSync(JT) && fs.existsSync(JP)) {
+    try {
+      const S = require("../src/skeleton.js");
+      const b = await S.build({ sample: fs.readFileSync(JT), layout: "jepsi", JSZip });
+      const info = b.info;
+      assert.strictEqual(info.journalName, "Journal of Integrated Mathematical and Natural Science");
+      assert.ok(info.citeVolumeItalic, "volume miring di To cite");
+      const ack = info.sections.find((x) => x.key === "ack");
+      assert.ok(ack && ack.title === "AKNOWLEDGMENT" && ack.optional, "(IF ANY) dibuang, bagian opsional");
+      const skd = await b.zip.file("word/document.xml").async("string");
+      const fp = skd.split("{{BODY}}")[0].split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").trim()).filter(Boolean);
+      assert.ok(!fp.some((x) => /cambria|written in english/i.test(x)), "catatan petunjuk template terbuang: " + fp.filter((x) => /cambria|written/i.test(x)));
+      const h3 = (await b.zip.file("word/header3.xml").async("string")).replace(/<[^>]+>/g, "");
+      assert.ok(h3.includes("Vol. {{VOL}} No. {{NO}} ({{YEAR}})"), "header Vol. X No. X (202X) -> penanda");
+      const sk = await b.zip.generateAsync({ type: "nodebuffer" });
+      const prof = S.makeProfile(E.presetFor("jepsi"), Object.assign({ id: "jimns" }, info), "JIMNS");
+      const r = await G.generate({ source: fs.readFileSync(JP), skeleton: sk, profile: prof, JSZip, base: "jepsi", journalInfo: S.journalInfoOf(prof), editorial: { volume: "1", number: "1", year: "2026", pages: "1–15", doi: "" } });
+      const rp = r.report;
+      const doc = await r.zip.file("word/document.xml").async("string");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").trim());
+      assert.ok(paras.some((x) => /^Alyas Ali Chaichi1\*, Sarbiland Durrani2, Munir Ahmad Khan Gasura1, Izba Zaheer1$/.test(x)), "baris penulis");
+      assert.ok(paras.includes("1International Relations, Muslim Youth (MY) University, Islamabad, Pakistan"), "afiliasi tanpa gelar");
+      assert.ok(!rp.outline.some((o) => /AKNOWLEDGMENT/.test(o.title)), "bagian opsional tidak diberi isi contoh");
+      const concl = rp.outline.find((o) => o.title === "CONCLUSIONS");
+      assert.ok(concl && concl.items <= 5, "tabel tidak menumpuk di CONCLUSIONS: " + (concl && concl.items));
+      const iT1 = paras.findIndex((x) => /^Table 1\./.test(x)), iMent = paras.findIndex((x) => /\(Table 1\)/.test(x)), iConcl = paras.indexOf("CONCLUSIONS");
+      assert.ok(iMent >= 0 && iT1 > iMent && iT1 < iConcl, "Table 1 sesudah paragraf yang menyebutnya");
+      assert.ok(rp.extras.some((x) => x.title === "AVAILABILITY OF DATA AND MATERIALS"), "pernyataan penutup = bagian tambahan");
+      const f2 = await r.zip.file("word/footer2.xml").async("string");
+      assert.ok(/<w:jc w:val="right"\/>/.test(f2) && !/<w:t[^>]*>\s{8,}/.test(f2), "footer rata kanan tanpa deretan spasi");
+      console.log(`✓ JIMNS (template penulis) + Paper 81: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")}`);
+    } catch (e) { fail++; console.log(`✗ JIMNS + Paper 81: ${e.message}`); }
+  } else console.log("lewati JIMNS");
+  // naskah yang sudah bergaya IEEE ([1] …) dengan gaya judul salinan ("Heading 11"/"Heading 21") dan "Keywords." di akhir abstrak
+  const EEG = process.env.EEG || "/home/claude/eeg/n.docx";
+  if (fs.existsSync(EEG)) {
+    try {
+      const skc = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.comit));
+      const r = await G.generate({ source: fs.readFileSync(EEG), skeleton: skc, profile: E.presetFor("comit"), JSZip, base: "comit" });
+      const rp = r.report;
+      assert.deepStrictEqual(rp.sections.map((x) => x.title), ["INTRODUCTION", "METHOD", "RESULTS AND DISCUSSION", "CONCLUSIONS", "REFERENCES"]);
+      assert.ok(rp.headings >= 18, "sub-heading terbaca: " + rp.headings);
+      assert.strictEqual(rp.references, 48);
+      assert.ok(rp.ieee && rp.ieee.native, "IEEE asli dikenali");
+      assert.ok(rp.citations.links >= 55 && rp.citations.cited === 48 && !rp.citations.unmatched.length, JSON.stringify(rp.citations).slice(0, 200));
+      assert.strictEqual(rp.front.keywords, "naskah", "kata kunci dari akhir abstrak");
+      const doc = await r.zip.file("word/document.xml").async("string");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").trim());
+      assert.ok(paras.includes("Self-Assessment Manikin") && !paras.some((x) => /Keywords\. Affective/.test(x)), "Keywords. dipisah dari abstrak");
+      assert.ok(paras.some((x) => x.startsWith("[1] A. J. Casson")) && doc.includes('w:name="Ref1"') && doc.includes('w:anchor="Ref1"'), "bookmark & tautan [1]");
+      console.log(`✓ EEG (IEEE asli): ${rp.sections.map((x) => x.title.split(" ")[0] + "=" + x.items).join(" ")} | tautan ${rp.citations.links}`);
+    } catch (e) { fail++; console.log(`✗ EEG (IEEE asli): ${e.message}`); }
+  } else console.log("lewati EEG");
   // header Vol/No ikut data terbitan (kerangka dari file contoh)
   try {
     const skc = fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.comit));

@@ -261,6 +261,18 @@
       if (/^(abstract|abstrak)\s*$/i.test(t)) return;
       meta.abstract.push(cleanAbstractPara(b.runs));
     });
+    // "… akhir abstrak. Keywords. A, B, C." dalam paragraf abstrak yang sama -> kata kunci dipisah dari abstrak
+    meta.abstract = meta.abstract.map((runs) => {
+      const t = runsText(runs);
+      const m = /(?:^|[.;]\s+|\s)(Keywords?|Key\s*words|Kata\s+kunci)\s*[:.–—-]\s*(\S.*)$/i.exec(t);
+      if (!m || m[2].length > 400) return runs;
+      const cut = t.lastIndexOf(m[1], t.length - m[2].length);
+      if (!meta.keywords.length) meta.keywords.push(...splitKeywords(m[1] + ": " + m[2]));
+      const out = []; let pos = 0;
+      runs.forEach((r) => { const x = r.text || ""; if (pos < cut) out.push(Object.assign({}, r, { text: x.slice(0, Math.max(0, cut - pos)) })); pos += x.length; });
+      if (out.length) out[out.length - 1].text = out[out.length - 1].text.replace(/\s+$/, "");
+      return out.filter((r) => r.text);
+    });
     meta.abstract = meta.abstract.filter((p) => p.length);
     // keywords unik
     const seen = new Set();
@@ -289,7 +301,12 @@
     const authors = [], affs = [], affKey = new Map();
     let email = "", corrName = "";
     const addAff = (text) => {
-      const t = clean(text).replace(/^[,;.\s]+|[,;\s]+$/g, "");
+      let t = clean(text).replace(/^[,;.\s]+|[,;\s]+$/g, "");
+      // gelar/jabatan di depan afiliasi ("M Phil, …", "Ph.D International Relations, …", "Assistant Professor IR at School of …")
+      const DEG = /^(?:(?:M\.?\s?Phil|Ph\.?\s?D\.?(?:\s+(?:candidate|scholar|student))?|M\.?\s?Sc|B\.?\s?Sc|M\.?\s?Ed|M\.?\s?A|M\.?\s?B\.?\s?A|M\.?\s?Pd|M\.?\s?Si|S\.?\s?Pd|Dr|Prof)\.?|(?:(?:Senior|Assistant|Associate|Adjunct|Visiting|Full)\s+)?(?:Professor|Lecturer|Researcher|Research\s+Fellow)(?:\s+(?:of\s+)?[A-Z][\w&]*)?\s+(?:at|in)|(?:Senior\s+)?Lecturer,|Researcher,|Student,|Graduate\s+Student,)\s*,?\s*/;
+      const t0 = t;
+      for (let k = 0; k < 2 && DEG.test(t); k++) t = t.replace(DEG, "");
+      if (t.length < 8 || !(INST.test(t) || countryOf(t))) t = t0;
       if (!t) return 0;
       const k = normC(t).replace(/[^a-z0-9]/g, "");
       if (affKey.has(k)) return affKey.get(k);
