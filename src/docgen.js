@@ -21,7 +21,7 @@
   const META = () => (typeof TplMeta !== "undefined" ? TplMeta : (typeof self !== "undefined" && self.TplMeta) || (typeof require === "function" ? require("./meta.js") : null));
 
   /** Kerangka template yang tersedia (file di src/templates). */
-  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", je3s: "templates/je3s.docx", comit: "templates/comit.docx",
+  const SKELETONS = { jepsi: "templates/jepsi.docx", ijober: "templates/ijober.docx", pjer: "templates/pjer.docx", je3s: "templates/je3s.docx", comit: "templates/comit.docx",
     aieds: "templates/aieds.docx", aillce: "templates/aillce.docx" };
   /** info redaksi per jurnal (awalan DOI) */
   /**
@@ -48,6 +48,9 @@
     // JE3S: kop jurnal di kotak teks halaman 1 (Vol/No/pp, DOI), header berjalan "Penulis | Jurnal, tahun, vol(no): hlm",
     // tanggal "Month D, YYYY" sebaris, "Abstract:" & "Keywords:" sebaris, "How to Cite:" (volume miring)
     je3s: { front: "je3s", doiPrefix: "10.62794/je3s", dateFormat: "M D, YYYY", citeVolumeItalic: false, keywordSep: ", ",
+      blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
+    // PJER: kerangka & isian depan sama dengan IJOBER; tanggal "November 03, 2026"; tanpa DOI/To cite di halaman depan
+    pjer: { front: "ijober", doiPrefix: "10.62794/pjer", noDoi: true, dateFormat: "M DD, YYYY", numberSubheads: true, blankBeforeSection: false, textEquation: { align: "Centered", bold: true },
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
     ijober: { front: "ijober", numberSubheads: true, blankBeforeSection: false, textEquation: { align: "Centered", bold: true },
       blankLines: { beforeTableCaption: true, afterTable: true, aroundEquation: true, afterFigureCaption: true } },
@@ -79,7 +82,7 @@
     history: { received: "January 14, 2026", revised: "March 2, 2026", accepted: "April 18, 2026" },
     pages: "1–15",
   };
-  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, je3s: DUMMY_IJOBER, comit: DUMMY_JEPSI, aieds: DUMMY_JEPSI, aillce: DUMMY_JEPSI };
+  const DUMMIES = { jepsi: DUMMY_JEPSI, ijober: DUMMY_IJOBER, pjer: DUMMY_IJOBER, je3s: DUMMY_IJOBER, comit: DUMMY_JEPSI, aieds: DUMMY_JEPSI, aillce: DUMMY_JEPSI };
   const DUMMY = DUMMY_JEPSI;
 
 
@@ -523,6 +526,8 @@
         if (top && !hk.key && cur === "__extra") { add(subHead(hk.core)); continue; }
       }
       if (cur === "__abstract" && b.kind === "p" && /^(keywords?|key words|kata kunci)\b/i.test(t)) { res.abstract.push(b); continue; }
+      // baris lisensi halaman depan ("This is an open access article under the CC BY-SA license") bukan bagian abstrak — sudah ada di template
+      if ((!cur || cur === "__front" || cur === "__abstract") && b.kind === "p" && /^(this is an open[- ]access article|this (work|article) is licensed|licensed under a creative commons)/i.test(t)) continue;
       add(b);
     }
     return res;
@@ -536,7 +541,7 @@
 
   function rPrXml(profile, o) {
     const f = profile.font || "Cambria";
-    const color = o.anchor ? "0000FF" : o.link ? "0563C1" : String(o.color || profile.color || "#000000").replace("#", "");
+    const color = o.anchor ? String(profile.citeColor || "0000FF").replace("#", "") : o.link ? "0563C1" : String(o.color || profile.color || "#000000").replace("#", "");
     return `<w:rPr><w:rFonts w:ascii="${escAttr(f)}" w:hAnsi="${escAttr(f)}" w:eastAsia="${escAttr(f)}" w:cs="${escAttr(f)}"/>` +
       (o.b ? "<w:b/><w:bCs/>" : '<w:b w:val="0"/><w:bCs w:val="0"/>') + (o.i ? "<w:i/><w:iCs/>" : '<w:i w:val="0"/><w:iCs w:val="0"/>') +
       `<w:color w:val="${color}"/>` + `<w:sz w:val="${Math.round(o.size * 2)}"/><w:szCs w:val="${Math.round(o.size * 2)}"/>` +
@@ -693,7 +698,7 @@
     return r.bm;
   }
   const NM = String.raw`(?:\p{Lu}\.(?:-\p{Lu}\.)?\s)*(?:(?:van de|van der|van|von|De|de|Le|La|Al|El|Mc)\s)?\p{Lu}[\p{L}'’\-]+(?:\s\p{Lu}[\p{L}'’\-]+)?`;
-  const NARR = new RegExp(String.raw`(${NM}(?:\set al\.|(?:,\s${NM})*,?\s(?:and|&|dan)\s${NM})?(?:['’]s)?)\s\((\d{4}[a-z]?|n\.d\.)\)`, "gu");
+  const NARR = new RegExp(String.raw`(${NM}(?:\set al\.|(?:,\s${NM})*,?\s(?:and|&|dan)\s${NM})?(?:['’]s)?)\s\((\d{4}[a-z]?|n\.d\.)((?:,\s*\d{4}[a-z]?)*)\)`, "gu"); // "Braun and Clarke (2019, 2021)": tiap tahun bertaut sendiri
   function citeSpans(text, C) {
     const out = [];
     const taken = (a) => out.some((x) => a >= x.a && a < x.b);
@@ -740,8 +745,14 @@
       if (an) {
         const lead = /^(?:In|As|For|While|Whereas|Although|Though|Like|Unlike|Following|According to|Both|Moreover|Similarly|Recently|Thus|However|Also|Yet|But|And|Then|Here|When|Because|Since|With|Without|By|From|On|This|These|Such|Our|Their)\s+/.exec(txt);
         if (lead && resolveCite(C, txt.slice(lead[0].length) + ", " + m[2], true) === an) start += lead[0].length;
-        out.push({ a: start, b: m.index + m[0].length, an });
-      } else resolveCite(C, m[1] + ", " + m[2]);
+        if (!m[3]) { out.push({ a: start, b: m.index + m[0].length, an }); continue; }
+        const y1e = m.index + m[1].length + 2 + m[2].length, ex = [...m[3].matchAll(/\d{4}[a-z]?/g)];
+        out.push({ a: start, b: y1e, an });
+        ex.forEach((y, k) => {
+          const a2 = y1e + y.index, an2 = resolveCite(C, txt + ", " + y[0]);
+          if (an2) out.push({ a: a2, b: k === ex.length - 1 ? m.index + m[0].length : a2 + y[0].length, an: an2 });
+        });
+      } else { resolveCite(C, m[1] + ", " + m[2]); if (m[3]) [...m[3].matchAll(/\d{4}[a-z]?/g)].forEach((y) => resolveCite(C, m[1] + ", " + y[0])); }
     }
     C.refs.forEach((r) => {
       if (!r.title || C.ieeeNative) return;
@@ -924,8 +935,10 @@
       let txt = m[1], an = resolveCite(C, txt + ", " + m[2], true);
       while (!an && /,\s/.test(txt)) { txt = txt.slice(txt.indexOf(", ") + 2); an = resolveCite(C, txt + ", " + m[2], true); }
       if (!an) { if (!quiet) resolveCite(C, m[1] + ", " + m[2]); continue; }
-      const p0 = m.index + m[0].length - (m[2].length + 2); // posisi "(" tahun
-      out.push({ a: p0, b: m.index + m[0].length, items: [{ pre: "", bm: an, loc: "" }], rest: [], paren: false });
+      const p0 = m.index + m[1].length + 1; // posisi "(" tahun
+      const items = [{ pre: "", bm: an, loc: "" }]; // "CBD (2022b, 2025)" -> "CBD [3], [7]"
+      if (m[3]) [...m[3].matchAll(/\d{4}[a-z]?/g)].forEach((y) => { const a2 = resolveCite(C, txt + ", " + y[0], quiet); if (a2) items.push({ pre: "", bm: a2, loc: "" }); });
+      out.push({ a: p0, b: m.index + m[0].length, items, rest: [], paren: false });
     }
     // referensi tanpa tahun yang disitasi lewat judulnya ("Equality Act 2010"): judul tetap, [n] ditambahkan sesudahnya
     C.refs.forEach((r) => {
@@ -1328,7 +1341,7 @@
     const mi = MONTHS_EN.indexOf(m[1].toLowerCase());
     if (mi < 0) return s;
     const M = MONTHS_EN[mi][0].toUpperCase() + MONTHS_EN[mi].slice(1), d = +m[2], dd = String(d).padStart(2, "0"), y = m[3];
-    return ({ "M D, YYYY": `${M} ${d}, ${y}`, "M, DD YYYY": `${M}, ${dd} ${y}`, "M, D YYYY": `${M}, ${d} ${y}`,
+    return ({ "M D, YYYY": `${M} ${d}, ${y}`, "M DD, YYYY": `${M} ${dd}, ${y}`, "M, DD YYYY": `${M}, ${dd} ${y}`, "M, D YYYY": `${M}, ${d} ${y}`,
       "DD.MM.YYYY": `${dd}.${String(mi + 1).padStart(2, "0")}.${y}`, "DD-MM-YYYY": `${dd}-${String(mi + 1).padStart(2, "0")}-${y}`, "D M YYYY": `${d} ${M} ${y}` })[fmt] || s;
   }
   const dateDMY = (s) => fmtDate(s, "DD.MM.YYYY");
@@ -1526,7 +1539,7 @@
     for (const n of names) {
       if (!zip.file(n)) continue;
       const t = (await zip.file(n).async("string")).replace(/<[^>]+>/g, "").replace(/\{\{[A-Z0-9]+\}\}/g, "");
-      const m = /Vol\.?\s*(\d+)\s*,?\s*No\.?\s*(\d+)\s*\(?\s*(\d{4})?/i.exec(t);
+      const m = /Vol(?:ume)?\.?\s*(\d+)\s*,?\s*N(?:o|omor|umber)\.?\s*(\d+)\s*\(?\s*(\d{4})?/i.exec(t);
       if (m) {
         const y = m[3] || ((/\b(20\d{2}|19\d{2})\b/.exec(t.slice(m.index, m.index + 60)) || [])[1]) || "";
         return { volume: unpad(m[1]), number: unpad(m[2]), year: y };

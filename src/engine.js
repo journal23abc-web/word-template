@@ -196,6 +196,23 @@
     return p;
   })();
 
+  /* Profil bawaan PJER (Pinisi Journal of Entrepreneurship Review) — naskah copyedit 374-PROD-PJER (Wulandari dkk., Vol. 4 No. 4, 2026).
+     Penerbit & gaya sama dengan IJOBER: judul bagian bernomor Heading 1 11 pt, isi 11 pt 3/3, tabel/caption/abstrak 10 pt, pustaka gantung 0,85 cm.
+     Bedanya: "4. CONCLUSIONS AND SUGGESTIONS", ada AUTHOR CONTRIBUTIONS STATEMENT & AI DISCLOSURE STATEMENT, label "Note:" miring, tautan sitasi #0563C1. */
+  const PJER_PROFILE = (function () {
+    const p = clone(IJOBER_PROFILE);
+    p.name = "PJER (Pinisi Journal of Entrepreneurship Review)";
+    p.base = "pjer";
+    p.journal = { name: "Pinisi Journal of Entrepreneurship Review", abbrev: "PJER" };
+    p.citeColor = "#0563C1";
+    p.note.labelItalic = true;
+    const s = p.sections, refs = s.pop();
+    s.find((x) => x.key === "concl").title = "4. CONCLUSIONS AND SUGGESTIONS";
+    s.push({ key: "contrib", title: "AUTHOR CONTRIBUTIONS STATEMENT", aliases: ["Author Contribution Statement", "Author Contributions", "Author Contribution", "Kontribusi Penulis"] },
+      { key: "ai", title: "AI DISCLOSURE STATEMENT", aliases: ["AI Disclosure", "Declaration of AI Use"] }, refs);
+    return p;
+  })();
+
   /* Profil bawaan COMIT — diturunkan dari naskah copyedit Wu et al. (2026), Vol. 1 No. 1 */
   const COMIT_PROFILE = (function () {
     const p = clone(DEFAULT_PROFILE);
@@ -280,7 +297,7 @@
   DEFAULT_PROFILE.note.labelBold = AILLCE_PROFILE.note.labelBold = false; // "Note." miring, tidak tebal (APA 7)
   DEFAULT_PROFILE.rev = 2; // rev 2: "Note." di bawah tabel miring, tabel selebar isinya & sel 3/3 pt (salinan profil AIEDS yang tersimpan ikut diperbarui)
 
-  const PRESETS = [DEFAULT_PROFILE, AILLCE_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, COMIT_PROFILE, JE3S_PROFILE];
+  const PRESETS = [DEFAULT_PROFILE, AILLCE_PROFILE, JEPSD_PROFILE, VOICE_PROFILE, IJOBER_PROFILE, PJER_PROFILE, COMIT_PROFILE, JE3S_PROFILE];
   const presetFor = (base) => PRESETS.find((x) => x.base === base) || DEFAULT_PROFILE;
 
   /** Gabungkan profil tersimpan dengan default (agar kunci baru tetap ada). */

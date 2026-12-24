@@ -64,7 +64,7 @@
   /** pola tanggal di contoh: "August, 04 2026" → "M, DD YYYY"; "August 4, 2026" → "M D, YYYY"; "30.06.2026" → "DD.MM.YYYY" */
   function dateFormatOf(t) {
     if (/^[A-Za-z]+,\s*\d{1,2}\s+\d{4}$/.test(t)) return /,\s*0\d/.test(t) ? "M, DD YYYY" : "M, D YYYY";
-    if (/^[A-Za-z]+\s+\d{1,2},\s*\d{4}$/.test(t)) return "M D, YYYY";
+    if (/^[A-Za-z]+\s+\d{1,2},\s*\d{4}$/.test(t)) return /\s0\d,/.test(t) ? "M DD, YYYY" : "M D, YYYY";
     if (/^\d{1,2}\.\d{1,2}\.\d{4}$/.test(t)) return "DD.MM.YYYY";
     if (/^\d{1,2}\s+[A-Za-z]+\s+\d{4}$/.test(t)) return "D M YYYY";
     if (/^\d{1,2}-\d{1,2}-\d{4}$/.test(t)) return "DD-MM-YYYY";
@@ -333,13 +333,17 @@
       if (!authorsDone) warnings.push("Baris penulis tidak ditemukan.");
     } else {
       // IJOBER: judul, penulis, afiliasi, *e-mail, (Received …), ABSTRACT, abstrak, Keywords
-      let authorsDone = false, affDone = false;
+      let authorsDone = false, affDone = false, pastAff = false;
       for (const p of after) {
         const t = p.text;
-        if (t === "ABSTRACT") continue;
-        if (/^\*?\s*e-?mail/i.test(t)) { replaceNode(p.node, para(p, [["*e-mail: ", rprOf(p, (r) => !EMAIL.test(r.text))], ["{{EMAIL}}", rprOf(p, (r) => EMAIL.test(r.text))]])); continue; }
+        if (t === "ABSTRACT") { pastAff = true; continue; }
+        if (/open access|licen[cs]e|creative commons|CC BY/i.test(t)) { pastAff = true; continue; } // baris lisensi (PJER) dipertahankan
+        if (/^\*?\s*e-?mail/i.test(t)) { pastAff = true; replaceNode(p.node, para(p, [["*e-mail: ", rprOf(p, (r) => !EMAIL.test(r.text))], ["{{EMAIL}}", rprOf(p, (r) => EMAIL.test(r.text))]])); continue; }
         if (/^\(Received/i.test(t)) {
-          const dm = /Received\s*:\s*([^;)]+)/i.exec(t); if (dm) info.dateFormat = dateFormatOf(dm[1].trim());
+          pastAff = true;
+          // format dari ketiga tanggal: satu saja yang berawalan nol ("November 03, 2026") berarti hari selalu dua digit
+          const ds = [...t.matchAll(/(?:Received|Revised|Accepted)\s*:\s*([^;)]+)/gi)].map((x) => dateFormatOf(x[1].trim())).filter(Boolean);
+          if (ds.length) info.dateFormat = ds.includes("M DD, YYYY") ? "M DD, YYYY" : ds[0];
           const lab = rprOf(p, (r) => r.b), val = rprOf(p, (r) => !r.b);
           replaceNode(p.node, para(p, [["(", val], ["Received", lab], [": ", val], ["{{RECEIVED}}", val], ["; ", val], ["Revised", lab], [": ", val], ["{{REVISED}}", val], ["; ", val], ["Accepted", lab], [": ", val], ["{{ACCEPTED}}", val], [")", val]]));
           continue;
@@ -348,7 +352,7 @@
         if (t.length > 200) { replaceNode(p.node, para(p, [["{{ABSTRACT}}", rprOf(p, () => true)]])); continue; }
         if (!authorsDone) { replaceNode(p.node, para(p, [["{{AUTHORS}}", rprOf(p, (r) => !r.sup)]])); authorsDone = true; continue; }
         if (!affDone) { replaceNode(p.node, para(p, [["{{AFF}}", rprOf(p, (r) => !r.sup)]])); affDone = true; continue; }
-        if (affDone && !/^\(|^ABSTRACT/.test(t)) replaceNode(p.node, ""); // afiliasi berikutnya: digandakan add-in
+        if (affDone && !pastAff && !/^\(|^ABSTRACT/.test(t)) replaceNode(p.node, ""); // afiliasi berikutnya: digandakan add-in
       }
     }
 
@@ -364,9 +368,11 @@
     let headerText = "";
     for (const n of Object.keys(zin.files).filter((f) => /^word\/header\d*\.xml$/.test(f))) headerText += " " + (await zin.file(n).async("string")).replace(/<[^>]+>/g, " ");
     headerText = headerText.replace(/\s+/g, " ");
-    const url = /index\.php\/([A-Za-z]+)/.exec(headerText);
+    let footText = "";
+    for (const n of Object.keys(zin.files).filter((f) => /^word\/footer\d*\.xml$/.test(f))) footText += " " + (await zin.file(n).async("string")).replace(/<[^>]+>/g, " ");
+    const url = /index\.php\/([A-Za-z]+)/.exec(headerText) || /index\.php\/([A-Za-z]+)/.exec(footText); // PJER: alamat jurnal di footer
     info.abbrev = (url && url[1].toUpperCase()) || (info.doiPrefix.split("/")[1] || "").toUpperCase();
-    if (!info.issue) { const v = /Vol\.?\s*(\d+)\s*,?\s*No\.?\s*(\d+)/i.exec(headerText); if (v) info.issue = `Vol. ${v[1]} No. ${v[2]}`; }
+    if (!info.issue) { const v = /Vol(?:ume)?\.?\s*(\d+)\s*,?\s*N(?:o|omor|umber)\.?\s*(\d+)/i.exec(headerText); if (v) info.issue = `Vol. ${v[1]} No. ${v[2]}`; }
     if (!info.journalName) {
       // nama jurnal: teks header terpanjang yang bukan ISSN/URL/Vol
       const cand = headerText.split(/\s{2,}|E-ISSN|P-ISSN|ISSN|https?:\/\/\S+|Vol\.|PAGE|\d{4}-\d{3}[\dXx]|\|/).map((x) => x.trim().replace(/^[,.\s]+|[,.\s]+$/g, ""))
@@ -467,7 +473,7 @@
   const KOP_TOP_CM = 1.39, TITLE_TOP_CM = 4.1;
   // "Vol. 1 No. 1 (2026)" — juga template penulis "Vol. X No. X (202X)"
   const MONTHS = "January|February|March|April|May|June|July|August|September|October|November|December|Januari|Februari|Maret|Mei|Juni|Juli|Agustus|Oktober|Desember";
-  const RE_ISSUE = new RegExp(`Vol\\.?\\s*(?:\\d+|X+)\\s*,?\\s*No\\.?\\s*(?:\\d+|X+)(?:\\s*,?\\s*(?:(?:${MONTHS})\\s+)?\\(?\\s*(?:\\d{4}|\\d{2,3}[Xx]{1,2}|[Xx]{4})\\s*\\)?)?`, "i");
+  const RE_ISSUE = new RegExp(`Vol(?:ume)?\\.?\\s*(?:\\d+|X+)\\s*,?\\s*N(?:o|omor|umber)\\.?\\s*(?:\\d+|X+)(?:\\s*,?\\s*(?:(?:${MONTHS})\\s+)?\\(?\\s*(?:\\d{4}|\\d{2,3}[Xx]{1,2}|[Xx]{4})\\s*\\)?)?`, "i");
   /** paragraf header berisi "Vol. 1 No. 1 (2026)" (teks boleh terpecah di banyak run) -> penanda, format tanda baca dipertahankan */
   const issueTokens = (xml) => issueScan(xml);
   function spaceAligned(xml) {
@@ -516,7 +522,7 @@
       const cov = rs.filter((r) => r.b > a && r.a < b);
       if (!cov.length) continue;
       let k = 0; const tok = ["{{VOL}}", "{{NO}}", "{{YEAR}}"];
-      const mid = mm[0].replace(new RegExp(`(?<=Vol\\.?\\s*|No\\.?\\s*|\\(\\s*|,\\s*|(?:${MONTHS})\\s+)(?:\\d+[Xx]*|[Xx]+)`, "gi"), () => tok[k++] || "");
+      const mid = mm[0].replace(new RegExp(`(?<=Vol(?:ume)?\\.?\\s*|N(?:o|omor|umber)\\.?\\s*|\\(\\s*|,\\s*|(?:${MONTHS})\\s+)(?:\\d+[Xx]*|[Xx]+)`, "gi"), () => tok[k++] || "");
       const f = cov[0], l = cov[cov.length - 1];
       const rVol = cov.find((r) => /\S/.test(r.text)) || f;
       const pre = f.text.slice(0, a - f.a), post = l.text.slice(b - l.a);

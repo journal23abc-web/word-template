@@ -248,6 +248,37 @@ let fail = 0;
       console.log(`✓ ${c.name}: ${rp.outline.map((o) => o.title.split(" ")[0] + "=" + o.items).join(" ")} | tautan ${rp.citations.links}`);
     } catch (e) { fail++; console.log(`✗ ${c.name}: ${e.message}`); }
   }
+  // PJER bawaan (v15.0): naskah copyedit dibuat ulang dari dirinya sendiri
+  {
+    const f = process.env.PJ || "/home/claude/pj/p.docx";
+    if (!fs.existsSync(f)) console.log("lewati PJER");
+    else try {
+      const S = require("../src/skeleton.js");
+      assert.strictEqual(await S.guessLayout(fs.readFileSync(f), JSZip), "ijober", "tebakan tata letak");
+      const r = await G.generate({ source: fs.readFileSync(f), skeleton: fs.readFileSync(path.join(__dirname, "../src", G.SKELETONS.pjer)), profile: E.presetFor("pjer"), JSZip, base: "pjer", editorial: { volume: "4", number: "4", year: "2026" } });
+      const rp = r.report;
+      assert.strictEqual(rp.references, 43, "jumlah referensi");
+      assert.ok(rp.citations.links >= 86, "tautan sitasi " + rp.citations.links);
+      assert.deepStrictEqual(rp.outline.map((o) => o.title), ["1. INTRODUCTION", "2. METHOD", "3. RESULTS AND DISCUSSION", "4. CONCLUSIONS AND SUGGESTIONS", "AUTHOR CONTRIBUTIONS STATEMENT", "AI DISCLOSURE STATEMENT", "REFERENCES"]);
+      const doc = await r.zip.file("word/document.xml").async("string");
+      assert.ok(!/\{\{[A-Z0-9]+\}\}/.test(doc), "penanda tersisa");
+      const paras = doc.split("</w:p>").map((x) => x.replace(/<[^>]+>/g, "").replace(/&amp;/g, "&").trim()).filter(Boolean);
+      const front = paras.slice(1, 7);
+      assert.deepStrictEqual(front.slice(0, 4), ["Novita Wulandari*1, Dyan Fauziah Suryadi2, Muchtar3, Tony Antonio4",
+        "1,2,3Master of Management Study Program, Ciputra School of Economics, Makassar, Indonesia",
+        "1Information Technology Education Study Program, Universitas Pendidikan Muhammadiyah Sorong, Southwest Papua, Indonesia",
+        "4Universitas Ciputra Surabaya, Surabaya, East Java, Indonesia"], "penulis & instansi (nomor = nomor penulis)");
+      assert.ok(paras.includes("(Received: July 10, 2026; Revised: November 03, 2026; Accepted: November 19, 2026)"), "tanggal Month DD, YYYY");
+      const ai = paras.indexOf("ABSTRACT"), ak = paras.findIndex((x) => x.startsWith("Keywords:"));
+      assert.strictEqual(ak - ai, 2, "abstrak satu paragraf (baris lisensi tidak ikut)");
+      assert.ok(paras[ak + 1].startsWith("This is an open access article"), "baris lisensi tetap di template");
+      const hx = (await r.zip.file("word/header2.xml").async("string")).replace(/<[^>]+>/g, "");
+      assert.ok(hx.includes("Volume 4, Nomor 4, December 2026"), "header Volume/Nomor: " + hx);
+      assert.ok(/w:anchor="Braun2019"/.test(doc) && /w:anchor="Braun2021"/.test(doc), "Braun and Clarke (2019, 2021) bertaut ke dua entri");
+      assert.ok(/<w:color w:val="0563C1"\/>/.test(doc) && !/w:anchor="[^"]+"[^>]*><w:r><w:rPr>(?:(?!<\/w:rPr>).)*0000FF/.test(doc), "warna tautan sitasi #0563C1");
+      console.log(`✓ PJER (contoh sendiri): ${rp.outline.map((o) => o.title.split(" ")[1] || o.title.split(" ")[0]).join(" ")} | tautan ${rp.citations.links}`);
+    } catch (e) { fail++; console.log(`✗ PJER (contoh sendiri): ${e.message}`); }
+  }
   // AIEDS & AILLCE bawaan (v14.9): naskah copyedit dibuat ulang dari dirinya sendiri
   const J2 = process.env.J2 || "/home/claude/j2";
   for (const c of [{ base: "aieds", file: path.join(J2, "b.docx"), refs: 41, links: 61, title: "Relationship Between Self-Reported AI Literacy", authors: ["Sule Muhammad"], corr: 1,

@@ -333,7 +333,8 @@
       if (ns && /\d/.test(x.runs.slice(0, ns).map((r) => r.text).join(""))) { nums = expandNums(x.runs.slice(0, ns).map((r) => r.text).join("").replace(/\s/g, "")); text = clean(x.runs.slice(ns).map((r) => r.text).join("")); }
       else { const s = stripAffNum(x.text); nums = s.nums; text = s.text; }
       x.nums = nums; x.clean = text;
-      nums.forEach((n) => numbered.set(n, text));
+      // satu nomor bisa muncul di dua baris instansi (PJER: "1,2,3Instansi A" + "1Instansi B" = penulis 1 punya dua instansi)
+      nums.forEach((n) => numbered.set(n, (numbered.get(n) || []).concat([text])));
     });
     // penulis
     merged.forEach((x, idx) => {
@@ -348,8 +349,10 @@
     if (numbered.size && authors.some((a) => a.nums.length)) {
       // pola superskrip
       const order = [...numbered.keys()].sort((a, b) => a - b);
-      order.forEach((n) => addAff(numbered.get(n)));
-      authors.forEach((a) => { a.aff = [...new Set((a.nums.length ? a.nums : [order[0]]).map((n) => (numbered.has(n) ? addAff(numbered.get(n)) : 0)).filter(Boolean))]; });
+      const dup = [...numbered.values()].some((v) => v.length > 1);
+      if (dup) affItems.filter((x) => x.nums.length).forEach((x) => addAff(x.clean)); // nomor = nomor penulis: urutan baris dipertahankan
+      else order.forEach((n) => numbered.get(n).forEach(addAff));
+      authors.forEach((a) => { a.aff = [...new Set((a.nums.length ? a.nums : [order[0]]).flatMap((n) => (numbered.has(n) ? numbered.get(n).map(addAff) : [0])).filter(Boolean))]; });
       affItems.filter((x) => !x.nums.length).forEach((x) => addAff(x.clean));
     } else {
       // tabel: nama di sel (r,c), instansi di sel (r+1,c)
